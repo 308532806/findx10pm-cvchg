@@ -213,7 +213,7 @@ cmd_status() {
     local online=0 chgtype=0 vbus_mv=0 _ibus=0 _fv=0 _fcc=0 _icl=0 _mmi=1 batt_rm=0 batt_fcc=0 batt_soh=0 _aid=""
     local adp_pw=0 cpa_pw=0 dyn_cap=0 dyn_ceil="" pack_mw=0 ibat_abs=0
     local th_t="" th_pred="" th_ith="" _th_rest=""
-    local st_loaded=0 st_phase="" st_engaged=0 st_cv_only=0 st_target_ma="" st_ceiling_ma="" st_thermal_pred="" st_timer_count="" st_drop_count=0
+    local st_loaded=0 st_phase="" st_engaged=0 st_cv_only=0 st_target_ma="" st_ceiling_ma="" st_thermal_pred="" st_timer_count="" st_drop_count=0 st_csv_file=""
     local ufcs_dis_act=0 ufcs_dis_val=0 vooc_dis_act=0 vooc_dis_val=0 pps_dis_act=0 pps_dis_val=0
     local latest_csv="" csv_info="" last_target=0 last_note="" timer_count=0 ctl_phase="idle" term_active=0 ht_active=0 ht_hold=0 plc_active=0 plc_status=""
 
@@ -271,6 +271,7 @@ EOF
                     THERMAL_PRED) st_thermal_pred=$sv ;;
                     TIMER_COUNT)  st_timer_count=$sv ;;
                     DROP_COUNT)   st_drop_count=$sv ;;
+                    CSV_FILE)     st_csv_file=${sv##*/} ;;
                 esac
             done < "$STATEFILE"
         fi
@@ -476,6 +477,7 @@ EOF
     echo "LAST_TARGET_MA=${last_target:-0}"
     echo "TIMER_COUNT=${timer_count:-0}"
     echo "DROP_COUNT=${st_drop_count:-0}"
+    echo "ACTIVE_CSV=${st_csv_file:-}"
     echo "SHELL_INJECT_NODE_OK=$sh_inj_ok"
     echo "SHELL_INJECT_ACTIVE=$sh_inj_act"
     echo "PLC_FORCE_BUCK_NODE_OK=$plc_buck_ok"

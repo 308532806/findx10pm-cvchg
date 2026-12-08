@@ -3,7 +3,12 @@
   "use strict";
 
   var DEFAULT_MODULE_DIR = "/data/adb/modules/cvchg";
-  var POLL_MS = 2500;
+  var POLL_MS = 1000;
+  var CSV_POLL_MS = 5000;
+  var statusTimer = 0;
+  var csvTimer = 0;
+  var statusBusy = false;
+  var csvAutoBusy = false;
   var OP_TIMEOUT_MS = 25000;
   var CSV_NAME_RE = /^cvchg-run-[0-9]{1,20}\.csv(\.gz)?$/;
 
@@ -659,6 +664,23 @@
     var isDischarging = rawIbat > 0 && packMw > 0;
     var pwrW = (isDischarging && packMw >= 50 ? "-" : "") + (packMw / 1000).toFixed(1);
     $("heroPower").textContent = pwrW;
+    var _isChgNow = (d.WIRED_ONLINE === "1" && (parseInt(d.IBAT_MA, 10) || 0) < 0);
+    if ($("heroPower")) $("heroPower").classList.toggle("charging", _isChgNow);
+    state.activeCsv = d.ACTIVE_CSV || "";
+    state.zwRunning = (parseInt(d.ZW_PID, 10) || 0) > 0;
+    if ($("csvLiveBadge")) $("csvLiveBadge").hidden = !(state.zwRunning && CSV_POLL_MS > 0);
+    if (state.zwRunning && state.activeCsv && isValidCsvName(state.activeCsv)) {
+      var selEl = $("csvSelect");
+      if (selEl) {
+        var hasOpt = false;
+        for (var _oi = 0; _oi < selEl.options.length; _oi++) {
+          if (selEl.options[_oi].value === state.activeCsv) { hasOpt = true; break; }
+        }
+        if (!hasOpt && !state.csvLoading) {
+          triggerLoadDiag(true);
+        }
+      }
+    }
     var cellS = num(d.CELL_SERIES, 1) === 2 ? 2 : 1;
     var cellLabel = cellS === 2 ? "2S 实时包功率" : "1S 实时功率";
     $("heroKicker").textContent = d.WIRED_ONLINE === "1"
@@ -3058,12 +3080,72 @@
     }
   }
 
+  function loadPollPrefs() {
+    try {
+      var sp = parseInt(localStorage.getItem("cvchg_power_poll_ms"), 10);
+      if ([500, 1000, 2000, 5000].indexOf(sp) >= 0) POLL_MS = sp;
+      var cp = parseInt(localStorage.getItem("cvchg_csv_poll_ms"), 10);
+      if ([0, 3000, 5000, 10000, 30000].indexOf(cp) >= 0) CSV_POLL_MS = cp;
+    } catch (e) {}
+    if ($("powerPollSel")) $("powerPollSel").value = String(POLL_MS);
+    if ($("csvPollSel")) $("csvPollSel").value = String(CSV_POLL_MS);
+  }
+
+  function restartStatusTimer() {
+    if (statusTimer) { clearInterval(statusTimer); statusTimer = 0; }
+    statusTimer = setInterval(function () {
+      if (document.hidden || statusBusy) return;
+      statusBusy = true;
+      loadStatus(false).then(function () { statusBusy = false; }, function () { statusBusy = false; });
+    }, POLL_MS);
+  }
+
+  function restartCsvTimer() {
+    if (csvTimer) { clearInterval(csvTimer); csvTimer = 0; }
+    if ($("csvLiveBadge")) $("csvLiveBadge").hidden = !(state.zwRunning && CSV_POLL_MS > 0);
+    if (CSV_POLL_MS <= 0) return;
+    csvTimer = setInterval(function () {
+      if (document.hidden || csvAutoBusy || state.csvLoading) return;
+      var modal = $("csvModalBackdrop");
+      var modalOpen = !!(modal && !modal.hidden);
+      if (state.tab !== "overview" && !modalOpen) return;
+      if (!state.zwRunning) return;
+      var sel = $("csvSelect");
+      var curFile = (sel && sel.value) || state.activeCsv || "";
+      if (!curFile || !isValidCsvName(curFile)) return;
+      // 仅对当前活跃充电会话自动刷新（不打扰用户查看历史 .csv.gz 归档）
+      if (state.activeCsv && curFile !== state.activeCsv) return;
+      csvAutoBusy = true;
+      loadCsvData(curFile).then(function () { csvAutoBusy = false; }, function () { csvAutoBusy = false; });
+    }, CSV_POLL_MS);
+  }
+
+  function bindPollControls() {
+    onEl("powerPollSel", "change", function () {
+      var v = parseInt(this.value, 10);
+      if ([500, 1000, 2000, 5000].indexOf(v) < 0) return;
+      POLL_MS = v;
+      try { localStorage.setItem("cvchg_power_poll_ms", String(v)); } catch (e) {}
+      restartStatusTimer();
+      toast("功率刷新间隔已设为 " + (v < 1000 ? "0.5s" : (v / 1000) + "s"));
+    });
+    onEl("csvPollSel", "change", function () {
+      var v = parseInt(this.value, 10);
+      if ([0, 3000, 5000, 10000, 30000].indexOf(v) < 0) return;
+      CSV_POLL_MS = v;
+      try { localStorage.setItem("cvchg_csv_poll_ms", String(v)); } catch (e) {}
+      restartCsvTimer();
+      toast(v === 0 ? "曲线自动刷新已关闭" : ("曲线刷新间隔已设为 " + (v / 1000) + "s"));
+    });
+  }
+
   initTheme();
+  loadPollPrefs();
   bindEvents();
   bindThermalEvents();
+  bindPollControls();
   bindSwipe();
   loadStatus(true).catch(function () {});
-  setInterval(function () {
-    if (!document.hidden) loadStatus(false);
-  }, POLL_MS);
+  restartStatusTimer();
+  restartCsvTimer();
 })();

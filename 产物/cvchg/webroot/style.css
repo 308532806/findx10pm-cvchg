@@ -1709,3 +1709,132 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   gap: 6px;
   margin-bottom: 8px;
 }
+
+
+/* ============================================================================
+   v1.25.5 配色精细化与自定义刷新控件样式（ColorOS 17 原生克制质感）
+   ============================================================================ */
+:root {
+  --mx-bg: #f2f4f7;
+  --mx-surface: #ffffff;
+  --mx-surface-2: #eef1f6;
+  --mx-surface-3: #e3e7ef;
+  --mx-text: #111827;
+  --mx-text-sec: rgba(17, 24, 39, 0.56);
+  --mx-text-muted: rgba(17, 24, 39, 0.36);
+  --mx-primary: #1a6dff;
+  --mx-primary-press: #1558d6;
+  --mx-primary-tint: rgba(26, 109, 255, 0.10);
+  --mx-primary-text: #1558d6;
+  --mx-green: #12a150;
+  --mx-green-tint: rgba(18, 161, 80, 0.11);
+  --mx-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.02);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --mx-bg: #07080a;
+    --mx-surface: #141519;
+    --mx-surface-2: #1d1f26;
+    --mx-surface-3: #272a34;
+    --mx-text: #f3f4f6;
+    --mx-primary: #4c8dff;
+    --mx-primary-press: #3578f0;
+    --mx-primary-tint: rgba(76, 141, 255, 0.16);
+    --mx-primary-text: #74a7ff;
+    --mx-green: #22c55e;
+    --mx-green-tint: rgba(34, 197, 94, 0.15);
+    --mx-nav-bg: rgba(20, 21, 25, 0.90);
+  }
+}
+
+:root[data-theme="dark"] {
+  --mx-bg: #07080a;
+  --mx-surface: #141519;
+  --mx-surface-2: #1d1f26;
+  --mx-surface-3: #272a34;
+  --mx-text: #f3f4f6;
+  --mx-primary: #4c8dff;
+  --mx-primary-press: #3578f0;
+  --mx-primary-tint: rgba(76, 141, 255, 0.16);
+  --mx-primary-text: #74a7ff;
+  --mx-green: #22c55e;
+  --mx-green-tint: rgba(34, 197, 94, 0.15);
+  --mx-nav-bg: rgba(20, 21, 25, 0.90);
+}
+
+.miuix-card {
+  margin-bottom: 10px;
+}
+
+.tele-item {
+  border: 1px solid var(--mx-border);
+}
+
+/* 更精致的 5px 电量圆环 */
+.soc-ring {
+  width: 72px;
+  height: 72px;
+}
+.soc-ring-inner {
+  width: 60px !important;
+  height: 60px !important;
+}
+
+.hero-num.charging {
+  color: var(--mx-green);
+}
+
+.hero-kicker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.csv-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.rate-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--mx-border);
+  background: var(--mx-surface-2);
+  color: var(--mx-text-sec);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  outline: none;
+  line-height: 1.3;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.rate-pill:focus, .rate-pill:active {
+  border-color: var(--mx-primary);
+  color: var(--mx-primary-text);
+  background: var(--mx-primary-tint);
+}
+
+.live-dot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--mx-green-tint);
+  color: var(--mx-green);
+}
+.live-dot-badge::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mx-green);
+}

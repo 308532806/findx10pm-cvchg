@@ -13,7 +13,7 @@
     body { margin: 0; height: 100%; overflow: hidden; }
   </style>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=53">
+  <link rel="stylesheet" href="style.css?v=54">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -64,7 +64,15 @@
       <section class="miuix-card hero-card">
         <div class="hero-top">
           <div class="hero-metric">
-            <span class="hero-kicker" id="heroKicker">1S 实时功率</span>
+            <div class="hero-kicker-row">
+              <span class="hero-kicker" id="heroKicker">1S 实时功率</span>
+              <select id="powerPollSel" class="rate-pill" aria-label="功率刷新频率" title="实时功率刷新间隔">
+                <option value="500">0.5s 刷新</option>
+                <option value="1000" selected>1s 刷新</option>
+                <option value="2000">2s 刷新</option>
+                <option value="5000">5s 刷新</option>
+              </select>
+            </div>
             <div class="hero-num-line">
               <span class="hero-num" id="heroPower">0.0</span>
               <span class="hero-unit">W</span>
@@ -154,12 +162,22 @@
       <section class="miuix-card">
         <div class="card-head">
           <div>
-            <h2>充电会话曲线</h2>
-            <p>全部历史充电会话的趋势预览、导出与手动删除管理</p>
+            <div class="csv-title-row">
+              <h2>充电会话曲线</h2>
+              <span class="live-dot-badge" id="csvLiveBadge" hidden>实时更新</span>
+            </div>
+            <p>充电中自动刷新曲线，支持点击展开全维度交互分析</p>
           </div>
           <div class="head-btns">
+            <select id="csvPollSel" class="rate-pill" aria-label="曲线刷新频率" title="充电曲线自动刷新间隔">
+              <option value="0">手动</option>
+              <option value="3000">3s</option>
+              <option value="5000" selected>5s</option>
+              <option value="10000">10s</option>
+              <option value="30000">30s</option>
+            </select>
             <button class="text-btn danger" id="deleteCsvBtn" type="button">删除</button>
-            <button class="text-btn" id="exportCsvBtn" type="button">导出到 Download</button>
+            <button class="text-btn" id="exportCsvBtn" type="button">导出</button>
           </div>
         </div>
         <div class="csv-toolbar">
@@ -955,6 +973,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=53"></script>
+  <script src="app.js?v=54"></script>
 </body>
 </html>
