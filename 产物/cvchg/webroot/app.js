@@ -1024,6 +1024,7 @@
       if (myStatusGen !== statusGen || startMutGen !== mutationGen) return;
       var kv = parseKV(res.out);
       if (isCmdOk(res, kv)) {
+        state.lastStatus = kv;
         renderStatus(kv);
       } else {
         $("phasePill").className = "status-pill offline";
@@ -3131,8 +3132,11 @@
   }
 
   async function loadTelemetry() {
+    if (csvScrubbing || polling) return false;
     if (!state.lastStatus) return loadStatus(false);
+    var startMutGen = mutationGen;
     var res = await execAsync(sh("telemetry"));
+    if (startMutGen !== mutationGen || csvScrubbing) return false;
     var kv = parseKV(res.out);
     if (!isCmdOk(res, kv)) return false;
     var merged = Object.assign({}, state.lastStatus, kv);

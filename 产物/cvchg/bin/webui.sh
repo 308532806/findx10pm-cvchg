@@ -1026,6 +1026,8 @@ cmd_thermal_set_conf() {
         else
             ( sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
         fi
+    elif [ "${TH_PID:-0}" != "0" ]; then
+        kill -USR1 "$TH_PID" 2>/dev/null || true
     fi
     printf 'RESULT=ok\nCODE=ok\n'
 }
@@ -1067,6 +1069,9 @@ cmd_games_save() {
     chmod 0644 "$tmp" 2>/dev/null
     mv -f "$tmp" "$TH_GAMES" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; printf 'RESULT=err\nCODE=write_failed\n'; return 1; }
     sync 2>/dev/null || true
+    local SVC_PID=0 ZW_PID=0 CW_PID=0 TH_PID=0
+    find_module_pids "$MODDIR"
+    [ "${TH_PID:-0}" != "0" ] && kill -USR1 "$TH_PID" 2>/dev/null || true
     printf 'RESULT=ok\nCODE=ok\n'
 }
 
