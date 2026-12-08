@@ -529,7 +529,7 @@ usage_tick() {
         if [ "$st_str" = "Full" ] || [ "$CUR_SOC" -ge 99 ]; then
             U_SEEN_FULL=1
         fi
-        if [ "$U_PREV_PLUG" = "1" ] && [ "$dt" -gt 0 ] && [ "$dt" -le 120 ]; then
+        if [ "$U_PREV_PLUG" = "1" ] && [ "$dt" -gt 0 ]; then
             U_FULL_CHG_SEC=$((U_FULL_CHG_SEC + dt))
         fi
         [ "$U_PREV_PLUG" = "0" ] && force_save=1
@@ -561,15 +561,17 @@ usage_tick() {
     [ "$U_UNPLUG_TS" -gt "$now" ] && U_UNPLUG_TS=$now
     [ "$U_FULL_TS" -gt "$now" ] && U_FULL_TS=$now
 
-    # 计算当前离电使用秒数（插电时冻结显示当前累计值）
-    USE_UNPLUG_SEC=0
-    USE_FULL_SEC=0
-    if [ "$U_UNPLUG_TS" -gt 0 ] && [ "$now" -ge "$U_UNPLUG_TS" ]; then
-        USE_UNPLUG_SEC=$((now - U_UNPLUG_TS))
-    fi
-    if [ "$U_FULL_TS" -gt 0 ] && [ "$now" -ge "$U_FULL_TS" ]; then
-        USE_FULL_SEC=$((now - U_FULL_TS - U_FULL_CHG_SEC))
-        [ "$USE_FULL_SEC" -lt 0 ] && USE_FULL_SEC=0
+    # 计算当前离电使用秒数（插电时冻结显示插电前累计值，不把充电耗时混入离电时间）
+    if [ "$plg" != "1" ]; then
+        USE_UNPLUG_SEC=0
+        USE_FULL_SEC=0
+        if [ "$U_UNPLUG_TS" -gt 0 ] && [ "$now" -ge "$U_UNPLUG_TS" ]; then
+            USE_UNPLUG_SEC=$((now - U_UNPLUG_TS))
+        fi
+        if [ "$U_FULL_TS" -gt 0 ] && [ "$now" -ge "$U_FULL_TS" ]; then
+            USE_FULL_SEC=$((now - U_FULL_TS - U_FULL_CHG_SEC))
+            [ "$USE_FULL_SEC" -lt 0 ] && USE_FULL_SEC=0
+        fi
     fi
     [ "$USE_UNPLUG_SEC" -lt "$U_UNPLUG_SOT" ] && USE_UNPLUG_SEC=$U_UNPLUG_SOT
     [ "$USE_FULL_SEC" -lt "$U_FULL_SOT" ] && USE_FULL_SEC=$U_FULL_SOT

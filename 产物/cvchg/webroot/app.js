@@ -1362,8 +1362,12 @@
     var headLines = split[0].split(/\r?\n/);
     renderNodesFromLines(headLines);
     var firstCsv = renderCsvSelectFromLines(headLines);
-    state.rawLogs = split.length > 1 ? split.slice(1).join("\n---BEGIN---\n") : "(暂无日志)";
-    renderLogs();
+    if (state.logSource === "thermal") {
+      await loadLogs();
+    } else {
+      state.rawLogs = split.length > 1 ? split.slice(1).join("\n---BEGIN---\n") : "(暂无日志)";
+      renderLogs();
+    }
     if (includeCsvChart && firstCsv) {
       await loadCsvData(firstCsv);
     }
@@ -2729,7 +2733,7 @@
       if (state.busy) return;
       setBusy(true);
       try {
-        var res2 = await execAsync(sh("export log"));
+        var res2 = await execAsync(sh(state.logSource === "thermal" ? "export thermal_log" : "export log"));
         var kv2 = parseKV(res2.out);
         toast(isCmdOk(res2, kv2) ? ("已导出: " + kv2.PATH) : formatCmdError(res2, kv2, "导出失败"));
       } finally { setBusy(false); }

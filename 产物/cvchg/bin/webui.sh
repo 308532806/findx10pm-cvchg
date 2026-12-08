@@ -1281,6 +1281,11 @@ cmd_export() {
         local out="$dstdir/cvchg-$(date +%Y%m%d-%H%M%S).log"
         cp -f "$LOGFILE" "$out" 2>/dev/null || { printf 'RESULT=err\nCODE=copy_failed\nERR=copy_failed\n'; return 1; }
         printf 'RESULT=ok\nPATH=%s\n' "$out"
+    elif [ "$kind" = "thermal_log" ]; then
+        [ -f "$TH_LOGFILE" ] || { printf 'RESULT=err\nCODE=not_found\nERR=not_found\n'; return 1; }
+        local out="$dstdir/thermald-$(date +%Y%m%d-%H%M%S).log"
+        cp -f "$TH_LOGFILE" "$out" 2>/dev/null || { printf 'RESULT=err\nCODE=copy_failed\nERR=copy_failed\n'; return 1; }
+        printf 'RESULT=ok\nPATH=%s\n' "$out"
     elif [ "$kind" = "csv" ]; then
         validate_csv_name "$arg" || { printf 'RESULT=err\nCODE=invalid_filename\nERR=invalid_filename\n'; return 1; }
         src=$(safe_csv_path "$arg") || { printf 'RESULT=err\nCODE=not_found\nERR=not_found\n'; return 1; }
