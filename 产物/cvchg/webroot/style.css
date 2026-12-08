@@ -1950,3 +1950,95 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
 .accordion-stack .sub-block .card-head h2 {
   font-size: 14px;
 }
+
+/* ============================================================================
+   v1.26.2 展开图标放大、紧凑刷新胶囊与全局视觉居中对齐优化
+   ============================================================================ */
+.miuix-card.collapsible > summary.accordion-head {
+  align-items: center;
+}
+.accordion-chev {
+  width: 34px !important;
+  height: 34px !important;
+  font-size: 18px !important;
+  line-height: 1;
+  border: 1px solid var(--mx-border);
+  background: var(--mx-surface-2);
+  align-self: center;
+}
+
+.rate-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--mx-border);
+  background: var(--mx-surface-2);
+  color: var(--mx-text-sec);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+
+/* 遥测格与诊断格居中对齐，与紧凑闭环条保持统一视觉重心 */
+.tele-item {
+  align-items: center;
+  text-align: center;
+  padding: 10px 8px;
+}
+.kv-cell {
+  text-align: center;
+  padding: 9px 8px;
+}
+
+/* 曲线图例、轴说明、空态与弹窗标题居中 */
+.chart-legend {
+  justify-content: center;
+}
+.chart-tap-hint {
+  margin-left: 4px !important;
+}
+.csv-axis-note,
+.csv-detail-readout,
+.empty-tip {
+  text-align: center;
+  width: 100%;
+}
+.miuix-dialog h3,
+.mx-sheet__title {
+  text-align: center;
+}
+
+/* 温控阈值操作按钮等宽居中对称 */
+.th-actions-row {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.th-actions-row .miuix-btn {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+}
+
+/* 诊断页日志切换与筛选等宽满行居中 */
+.log-source-bar {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.log-filters {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.log-source-bar .chip-btn,
+.log-filters .chip-btn {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+}

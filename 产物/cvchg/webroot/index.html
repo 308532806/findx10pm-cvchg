@@ -13,7 +13,7 @@
     body { margin: 0; height: 100%; overflow: hidden; }
   </style>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=56">
+  <link rel="stylesheet" href="style.css?v=58">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -66,12 +66,7 @@
           <div class="hero-metric">
             <div class="hero-kicker-row">
               <span class="hero-kicker" id="heroKicker">1S 实时功率</span>
-              <select id="powerPollSel" class="rate-pill" aria-label="功率刷新频率" title="实时功率刷新间隔">
-                <option value="500">0.5s 刷新</option>
-                <option value="1000" selected>1s 刷新</option>
-                <option value="2000">2s 刷新</option>
-                <option value="5000">5s 刷新</option>
-              </select>
+              <button type="button" id="powerPollSel" class="rate-pill" aria-label="切换功率刷新频率" title="点击切换功率刷新间隔">1s 刷新</button>
             </div>
             <div class="hero-num-line">
               <span class="hero-num" id="heroPower">0.0</span>
@@ -155,13 +150,7 @@
             <p>充电中自动刷新曲线，支持点击展开全维度交互分析</p>
           </div>
           <div class="head-btns">
-            <select id="csvPollSel" class="rate-pill" aria-label="曲线刷新频率" title="充电曲线自动刷新间隔">
-              <option value="0">手动</option>
-              <option value="3000">3s</option>
-              <option value="5000" selected>5s</option>
-              <option value="10000">10s</option>
-              <option value="30000">30s</option>
-            </select>
+            <button type="button" id="csvPollSel" class="rate-pill" aria-label="切换曲线刷新频率" title="点击切换曲线自动刷新间隔">5s</button>
             <button class="text-btn danger" id="deleteCsvBtn" type="button">删除</button>
             <button class="text-btn" id="exportCsvBtn" type="button">导出</button>
           </div>
@@ -976,6 +965,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=57"></script>
+  <script src="app.js?v=58"></script>
 </body>
 </html>

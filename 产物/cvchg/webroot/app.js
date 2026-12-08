@@ -1005,9 +1005,13 @@
     return false;
   }
 
+  function syncSaveBarVis() {
+    var show = !!(state.dirty && state.tab === "control" && state.ctrlSub !== "thermal");
+    if ($("saveBar")) $("saveBar").classList.toggle("dirty", show);
+  }
   function setDirty(on) {
     state.dirty = !!on;
-    $("saveBar").classList.toggle("dirty", !!on);
+    syncSaveBarVis();
     $("dirtyText").textContent = on ? "有未保存的参数更改" : "参数已同步";
     $("discardBtn").disabled = !on;
     $("saveConfBtn").disabled = !on;
@@ -2052,6 +2056,7 @@
       navs[j].classList.toggle("active", navs[j].getAttribute("data-tab") === tab);
     }
     state.tab = tab;
+    syncSaveBarVis();
     clearSlideWait();
     if (tab === "overview") {
       if (state.csvLoaded) {
@@ -3006,6 +3011,7 @@
       }
       if ($("tab-tuning")) $("tab-tuning").hidden = (sub !== "tuning");
       if ($("tab-thermal")) $("tab-thermal").hidden = (sub !== "thermal");
+      syncSaveBarVis();
       if (sub === "thermal") loadGames();
     }
     var segBtns = document.querySelectorAll("#ctrlSegBar .seg-btn");
@@ -3120,15 +3126,28 @@
     }
   }
 
+  var POWER_POLL_OPTS = [500, 1000, 2000, 5000];
+  var CSV_POLL_OPTS = [0, 3000, 5000, 10000, 30000];
+
+  function fmtPowerPoll(ms) {
+    return (ms < 1000 ? "0.5s" : (ms / 1000) + "s") + " 刷新";
+  }
+  function fmtCsvPoll(ms) {
+    return ms === 0 ? "手动" : ((ms / 1000) + "s");
+  }
+  function renderPollLabels() {
+    if ($("powerPollSel")) $("powerPollSel").textContent = fmtPowerPoll(POLL_MS);
+    if ($("csvPollSel")) $("csvPollSel").textContent = fmtCsvPoll(CSV_POLL_MS);
+  }
+
   function loadPollPrefs() {
     try {
       var sp = parseInt(localStorage.getItem("cvchg_power_poll_ms"), 10);
-      if ([500, 1000, 2000, 5000].indexOf(sp) >= 0) POLL_MS = sp;
+      if (POWER_POLL_OPTS.indexOf(sp) >= 0) POLL_MS = sp;
       var cp = parseInt(localStorage.getItem("cvchg_csv_poll_ms"), 10);
-      if ([0, 3000, 5000, 10000, 30000].indexOf(cp) >= 0) CSV_POLL_MS = cp;
+      if (CSV_POLL_OPTS.indexOf(cp) >= 0) CSV_POLL_MS = cp;
     } catch (e) {}
-    if ($("powerPollSel")) $("powerPollSel").value = String(POLL_MS);
-    if ($("csvPollSel")) $("csvPollSel").value = String(CSV_POLL_MS);
+    renderPollLabels();
   }
 
   async function loadTelemetry() {
@@ -3175,18 +3194,20 @@
   }
 
   function bindPollControls() {
-    onEl("powerPollSel", "change", function () {
-      var v = parseInt(this.value, 10);
-      if ([500, 1000, 2000, 5000].indexOf(v) < 0) return;
+    onEl("powerPollSel", "click", function () {
+      var idx = POWER_POLL_OPTS.indexOf(POLL_MS);
+      var v = POWER_POLL_OPTS[(idx + 1) % POWER_POLL_OPTS.length];
       POLL_MS = v;
+      renderPollLabels();
       try { localStorage.setItem("cvchg_power_poll_ms", String(v)); } catch (e) {}
       restartStatusTimer();
       toast("功率刷新间隔已设为 " + (v < 1000 ? "0.5s" : (v / 1000) + "s"));
     });
-    onEl("csvPollSel", "change", function () {
-      var v = parseInt(this.value, 10);
-      if ([0, 3000, 5000, 10000, 30000].indexOf(v) < 0) return;
+    onEl("csvPollSel", "click", function () {
+      var idx = CSV_POLL_OPTS.indexOf(CSV_POLL_MS);
+      var v = CSV_POLL_OPTS[(idx + 1) % CSV_POLL_OPTS.length];
       CSV_POLL_MS = v;
+      renderPollLabels();
       try { localStorage.setItem("cvchg_csv_poll_ms", String(v)); } catch (e) {}
       restartCsvTimer();
       toast(v === 0 ? "曲线自动刷新已关闭" : ("曲线刷新间隔已设为 " + (v / 1000) + "s"));
