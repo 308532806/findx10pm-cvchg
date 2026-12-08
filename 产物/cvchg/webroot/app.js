@@ -1278,6 +1278,34 @@
     return current || "";
   }
 
+  function syncCsvRowCount(filename, rows) {
+    if (!filename || rows === undefined || rows === null || rows === "") return;
+    var rStr = String(rows).trim();
+    if (!/^\d+$/.test(rStr)) return;
+    var sel = $("csvSelect");
+    if (sel) {
+      for (var i = 0; i < sel.options.length; i++) {
+        if (sel.options[i].value === filename) {
+          var nextTxt = filename + " (" + rStr + " 行)";
+          if (sel.options[i].textContent !== nextTxt) sel.options[i].textContent = nextTxt;
+          break;
+        }
+      }
+      if (sel.value === filename) markCsvSelected();
+    }
+    var box = $("csvOptions");
+    if (box) {
+      var btns = box.querySelectorAll(".mx-opt");
+      for (var j = 0; j < btns.length; j++) {
+        if (btns[j].getAttribute("data-v") === filename) {
+          var sumEl = btns[j].querySelector(".mx-opt__summary");
+          if (sumEl) sumEl.textContent = rStr + " 行";
+          break;
+        }
+      }
+    }
+  }
+
   function markCsvSelected() {
     var sel = $("csvSelect");
     var cur = sel ? sel.value : "";
@@ -1919,6 +1947,7 @@
       return false;
     }
 
+    syncCsvRowCount(filename, kv.ROWS);
     var protoLabel = PROTO_MAP[kv.PROTO] || (kv.PROTO || "—");
     var statsHost = $("csvStats");
     statsHost.textContent = "";
@@ -2132,6 +2161,7 @@
     function sched() { if (!raf2) raf2 = requestAnimationFrame(paint); }
     wrap.addEventListener("touchstart", function (e) {
       if (e.touches.length !== 1) return;
+      if (e.target && e.target.closest && e.target.closest("input, textarea, select, .hero-tags, .log-pre")) return;
       sx = e.touches[0].clientX; sy = e.touches[0].clientY;
       dx = 0; axis = null; dragging = true;
       track.classList.add("is-dragging");
@@ -2675,27 +2705,70 @@
     }
 
     var dSvg = $("csvDetailSvg");
+    var dWrap = dSvg ? (dSvg.parentElement || dSvg) : null;
+    var touchScrubActive = false;
     function flushScrub() { scrubPending = false; scrubCsvAtClientX(scrubX); }
-    dSvg.addEventListener("pointerdown", function (e) {
+    function startScrubAt(clientX) {
       csvScrubbing = true;
-      if (csvDetailPlot) csvDetailPlot.rect = dSvgRect(dSvg);
-      try { dSvg.setPointerCapture(e.pointerId); } catch (_err) {}
-      scrubX = e.clientX;
+      if (csvDetailPlot && dSvg) csvDetailPlot.rect = dSvgRect(dSvg);
+      scrubX = clientX;
       scrubPending = false;
       scrubCsvAtClientX(scrubX);
-    });
-    dSvg.addEventListener("pointermove", function (e) {
+    }
+    function moveScrubAt(clientX) {
       if (!csvScrubbing) return;
-      scrubX = e.clientX;
+      scrubX = clientX;
       if (scrubPending) return;
       scrubPending = true;
       requestAnimationFrame(flushScrub);
-    });
-    dSvg.addEventListener("pointerup", function () {
+    }
+    function endScrub() {
       csvScrubbing = false;
       if (scrubPending) flushScrub();
-    });
-    dSvg.addEventListener("pointercancel", function () { csvScrubbing = false; scrubPending = false; });
+    }
+    if (dWrap) {
+      dWrap.addEventListener("touchstart", function (e) {
+        if (!e.touches || e.touches.length !== 1) return;
+        touchScrubActive = true;
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        startScrubAt(e.touches[0].clientX);
+      }, { passive: false });
+      dWrap.addEventListener("touchmove", function (e) {
+        if (!csvScrubbing || !e.touches || e.touches.length !== 1) return;
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        moveScrubAt(e.touches[0].clientX);
+      }, { passive: false });
+      dWrap.addEventListener("touchend", function (e) {
+        if (!touchScrubActive) return;
+        if (e.changedTouches && e.changedTouches.length) scrubX = e.changedTouches[0].clientX;
+        touchScrubActive = false;
+        endScrub();
+      }, { passive: true });
+      dWrap.addEventListener("touchcancel", function () {
+        touchScrubActive = false;
+        csvScrubbing = false;
+        scrubPending = false;
+      }, { passive: true });
+      dWrap.addEventListener("pointerdown", function (e) {
+        if (touchScrubActive || e.pointerType === "touch") return;
+        try { dWrap.setPointerCapture(e.pointerId); } catch (_err) {}
+        startScrubAt(e.clientX);
+      });
+      dWrap.addEventListener("pointermove", function (e) {
+        if (touchScrubActive || e.pointerType === "touch") return;
+        moveScrubAt(e.clientX);
+      });
+      dWrap.addEventListener("pointerup", function (e) {
+        if (touchScrubActive || e.pointerType === "touch") return;
+        endScrub();
+      });
+      dWrap.addEventListener("pointercancel", function (e) {
+        if (touchScrubActive || e.pointerType === "touch") return;
+        csvScrubbing = false; scrubPending = false;
+      });
+    }
     onEl("csvDetailReadout", "click", function () {
       if (state.csvScrubIdx !== null) {
         state.csvScrubIdx = null;
