@@ -13,7 +13,7 @@
     body { margin: 0; height: 100%; overflow: hidden; }
   </style>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=62">
+  <link rel="stylesheet" href="style.css?v=63">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -130,37 +130,39 @@
         </div>
       </section>
 
-      <section class="miuix-card compact-usage-card" id="usageCard">
-        <div class="compact-loop-head">
-          <div class="usage-head-left">
-            <span class="compact-loop-title">离电续航</span>
-            <span class="usage-meta-pill" id="usageStartPill">统计中</span>
+      <section class="miuix-card unified-status-card" id="usageCard">
+        <div class="unified-sec">
+          <div class="compact-loop-head">
+            <div class="usage-head-left">
+              <span class="compact-loop-title">离电续航</span>
+              <span class="usage-meta-pill" id="usageStartPill">统计中</span>
+            </div>
+            <button type="button" id="usageModeBtn" class="rate-pill" aria-label="切换离电统计口径" title="切换统计起点"><span>上次充满后</span><i class="rate-chev">▾</i></button>
           </div>
-          <button type="button" id="usageModeBtn" class="rate-pill" aria-label="切换离电统计口径" title="切换统计起点"><span>上次充满后</span><i class="rate-chev">▾</i></button>
-        </div>
-        <div class="usage-grid">
-          <div class="cl-cell usage-cell">
-            <span>亮屏时间</span>
-            <b id="usageSotVal">—</b>
+          <div class="usage-grid">
+            <div class="cl-cell usage-cell">
+              <span>亮屏时间</span>
+              <b id="usageSotVal">—</b>
+            </div>
+            <div class="cl-cell usage-cell">
+              <span>使用时间</span>
+              <b id="usageTotalVal">—</b>
+            </div>
           </div>
-          <div class="cl-cell usage-cell">
-            <span>使用时间</span>
-            <b id="usageTotalVal">—</b>
+        </div>
+        <div class="unified-divider"></div>
+        <div class="unified-sec">
+          <div class="compact-loop-head">
+            <span class="compact-loop-title">充电闭环温控</span>
+            <span class="badge" id="curveCeilBadge">上限 —</span>
           </div>
-        </div>
-      </section>
-
-      <section class="miuix-card compact-loop-card">
-        <div class="compact-loop-head">
-          <span class="compact-loop-title">闭环温控</span>
-          <span class="badge" id="curveCeilBadge">上限 —</span>
-        </div>
-        <p id="curveSummary" hidden>PI 闭环温控</p>
-        <div class="compact-loop-row">
-          <div class="cl-cell"><span>电池</span><b><i id="thermalTemp">—</i>°C</b></div>
-          <div class="cl-cell"><span>目标</span><b><i id="thermalTargetVal">—</i>°C</b></div>
-          <div class="cl-cell"><span>预测</span><b><i id="thermalPred">—</i>°C</b></div>
-          <div class="cl-cell"><span>限流</span><b><i id="thermalCeil">—</i>mA</b></div>
+          <p id="curveSummary" hidden>PI 闭环温控</p>
+          <div class="compact-loop-row">
+            <div class="cl-cell"><span>电池</span><b><i id="thermalTemp">—</i>°C</b></div>
+            <div class="cl-cell"><span>目标</span><b><i id="thermalTargetVal">—</i>°C</b></div>
+            <div class="cl-cell"><span>预测</span><b><i id="thermalPred">—</i>°C</b></div>
+            <div class="cl-cell"><span>限流</span><b><i id="thermalCeil">—</i>mA</b></div>
+          </div>
         </div>
       </section>
 
@@ -292,8 +294,8 @@
       <section class="miuix-card">
         <div class="card-head">
           <div>
-            <h2>智能温控目标</h2>
-            <p>临界阻尼速度型 PI 闭环：匹配 I²R 电流缩放与稳态死区，允许小幅超调后自然回落稳在目标温</p>
+            <h2>核心控充参数</h2>
+            <p>PI 闭环平衡温度与 1S 单电芯协议电流封顶（80W UFCS / 55W PPS）</p>
           </div>
         </div>
         <div class="form-grid">
@@ -306,15 +308,7 @@
             <input id="inThermalFloor" type="number" step="10" min="300" max="2000">
           </label>
         </div>
-      </section>
-
-      <section class="miuix-card">
-        <div class="card-head">
-          <div>
-            <h2>电流封顶、CV_ONLY 与重接管</h2>
-            <p>PMX110 支持 80W 有线 / 80W UFCS / 44W 三方 UFCS / 55W PPS；默认 CAP_MAX=7300 mA（80W）、PPS_CAP_MAX=5000 mA（55W）</p>
-          </div>
-        </div>
+        <div class="unified-divider" style="margin:14px 0"></div>
         <div class="form-grid">
           <label class="field">
             <span>全局封顶 CAP_MAX (mA, 500–13700)</span>
@@ -565,11 +559,18 @@
         </div>
       </details>
 
-      <section class="miuix-card danger-outline">
-        <div class="card-head">
+      <details class="miuix-card collapsible danger-outline">
+        <summary class="card-head accordion-head">
           <div>
             <h2>高压与过压保护阈值</h2>
-            <p>默认锁定 PMX110 1S 硅碳单电芯安全基线（UFCS 4500mV / PPS 4480mV / Failsafe 4535mV），解锁后可修改</p>
+            <p>默认锁定 PMX110 1S 安全基线（UFCS 4500mV / PPS 4480mV / Failsafe 4535mV）</p>
+          </div>
+          <span class="accordion-chev" aria-hidden="true">▾</span>
+        </summary>
+        <div class="miuix-row compact" style="margin-bottom:12px">
+          <div class="row-text">
+            <b>解锁高压参数修改</b>
+            <span>仅在确认本机原厂满充电压后按需微调</span>
           </div>
           <button class="miuix-switch" id="unlockHvSwitch" type="button" role="switch" aria-checked="false" aria-label="解锁高压参数"><span></span></button>
         </div>
@@ -615,7 +616,7 @@
             <input id="inFsRecover" type="number" step="10" min="3800" max="4500" disabled>
           </label>
         </div>
-      </section>
+      </details>
 
       </div>
       <div class="ctrl-subpane" id="tab-thermal" hidden>
@@ -720,14 +721,15 @@
         </div>
       </section>
 
-      <section class="miuix-card">
-        <div class="card-head">
+      <details class="miuix-card collapsible">
+        <summary class="card-head accordion-head">
           <div>
             <h2>过温保护阈值</h2>
-            <p>充电电池上限默认 48°C（为 cvchg 45°C 闭环留足余量，并守在 50°C 硬退回线之前）</p>
+            <p>默认游戏 50°C/100°C · 充电 48°C/92°C（展开可自定义）</p>
           </div>
-        </div>
-        <div class="form-grid">
+          <span class="accordion-chev" aria-hidden="true">▾</span>
+        </summary>
+        <div class="form-grid accordion-body">
           <label class="field">
             <span>游戏电池上限 (°C, 35–55)</span>
             <input id="inThBattGame" type="number" step="1" min="35" max="55">
@@ -757,7 +759,7 @@
           <button class="miuix-btn neutral small" id="thResetBtn" type="button">恢复温控默认</button>
           <button class="miuix-btn primary small" id="thSaveBtn" type="button">保存过温阈值</button>
         </div>
-      </section>
+      </details>
 
       <section class="miuix-card">
         <div class="card-head">
@@ -1002,6 +1004,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=62"></script>
+  <script src="app.js?v=63"></script>
 </body>
 </html>

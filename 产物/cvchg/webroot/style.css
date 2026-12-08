@@ -2431,3 +2431,30 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   text-align: center !important;
   justify-content: center !important;
 }
+
+/* ============================================================================
+   v1.27.1 卡片聚拢与单行标签防换行精修
+   ============================================================================ */
+.hero-tags {
+  flex-wrap: nowrap !important;
+  gap: 5px !important;
+  overflow-x: auto;
+}
+.hero-tags .chip {
+  flex: 0 0 auto;
+  padding: 3px 7.5px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.unified-status-card {
+  padding: 14px 15px;
+}
+.unified-sec {
+  display: block;
+}
+.unified-divider {
+  height: 1px;
+  background: var(--mx-divider);
+  margin: 12px 0;
+}
