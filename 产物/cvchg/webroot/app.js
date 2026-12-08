@@ -366,7 +366,9 @@
     var bd = $("csvModalBackdrop");
     var mb = $("modalBackdrop");
     var shLayer = $("csvSheet");
-    var anyOpen = (bd && !bd.hidden) || (mb && !mb.hidden) || (shLayer && !shLayer.hidden);
+    var rtLayer = $("rateSheet");
+    var apLayer = $("appsSheet");
+    var anyOpen = (bd && !bd.hidden) || (mb && !mb.hidden) || (shLayer && !shLayer.hidden) || (rtLayer && !rtLayer.hidden) || (apLayer && !apLayer.hidden);
     document.documentElement.classList.toggle("modal-open", !!anyOpen);
     document.body.classList.toggle("modal-open", !!anyOpen);
   }
@@ -3085,7 +3087,7 @@
     onEl("scanGamesBtn", "click", async function () {
       var sheet = $("appsSheet");
       if (!sheet) return;
-      sheet.hidden = false;
+      openMxSheet("appsSheet");
       if ($("appsOptions")) $("appsOptions").innerHTML = '<div class="empty-tip" style="padding:18px">扫描已安装应用中…</div>';
       var res = await execAsync(sh("games_scan"));
       var kv = parseKV(res.out);
@@ -3104,7 +3106,7 @@
     var closeAppsEls = document.querySelectorAll("[data-close-apps]");
     for (var c = 0; c < closeAppsEls.length; c++) {
       closeAppsEls[c].addEventListener("click", function () {
-        if ($("appsSheet")) $("appsSheet").hidden = true;
+        closeMxSheet("appsSheet");
       });
     }
 
@@ -3210,6 +3212,39 @@
     }, CSV_POLL_MS);
   }
 
+  function openMxSheet(layerId) {
+    var layer = $(layerId);
+    if (!layer) return;
+    var sheet = layer.querySelector(".mx-sheet");
+    layer.hidden = false;
+    if (sheet) {
+      sheet.classList.remove("is-out");
+      sheet.classList.remove("is-in");
+      void sheet.offsetWidth;
+    }
+    requestAnimationFrame(function () {
+      layer.classList.add("is-open");
+      if (sheet) sheet.classList.add("is-in");
+    });
+    syncScrollLock();
+  }
+
+  function closeMxSheet(layerId) {
+    var layer = $(layerId);
+    if (!layer || layer.hidden) return;
+    var sheet = layer.querySelector(".mx-sheet");
+    layer.classList.remove("is-open");
+    if (sheet) {
+      sheet.classList.remove("is-in");
+      sheet.classList.add("is-out");
+    }
+    setTimeout(function () {
+      layer.hidden = true;
+      if (sheet) sheet.classList.remove("is-out");
+      syncScrollLock();
+    }, 260);
+  }
+
   function openRateSheet(title, opts, curVal, onPick) {
     var sheet = $("rateSheet"), host = $("rateOptions"), ttl = $("rateSheetTitle");
     if (!sheet || !host) return;
@@ -3228,13 +3263,13 @@
         btn.appendChild(sp);
         btn.appendChild(ck);
         btn.addEventListener("click", function () {
-          sheet.hidden = true;
+          closeMxSheet("rateSheet");
           onPick(opt.val);
         });
         host.appendChild(btn);
       })(opts[i]);
     }
-    sheet.hidden = false;
+    openMxSheet("rateSheet");
   }
 
   function bindPollControls() {
@@ -3259,7 +3294,7 @@
     var closeRateEls = document.querySelectorAll("[data-close-rate]");
     for (var r = 0; r < closeRateEls.length; r++) {
       closeRateEls[r].addEventListener("click", function () {
-        if ($("rateSheet")) $("rateSheet").hidden = true;
+        closeMxSheet("rateSheet");
       });
     }
   }
