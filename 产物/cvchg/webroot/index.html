@@ -13,7 +13,7 @@
     body { margin: 0; height: 100%; overflow: hidden; }
   </style>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=59">
+  <link rel="stylesheet" href="style.css?v=60">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -33,7 +33,11 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <button class="icon-btn" id="themeBtn" type="button" title="切换亮色/暗色" aria-label="切换主题">
+        <button class="icon-btn" id="themeBtn" type="button" title="跟随系统 / 亮色 / 暗色" aria-label="切换主题">
+          <svg class="ico-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"></path>
+          </svg>
           <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
@@ -66,7 +70,7 @@
           <div class="hero-metric">
             <div class="hero-kicker-row">
               <span class="hero-kicker" id="heroKicker">1S 实时功率</span>
-              <button type="button" id="powerPollSel" class="rate-pill" aria-label="切换功率刷新频率" title="点击切换功率刷新间隔">1s 刷新</button>
+              <button type="button" id="powerPollSel" class="rate-pill" aria-label="选择功率刷新频率" title="选择功率刷新间隔"><span>1s 刷新</span><i class="rate-chev">▾</i></button>
             </div>
             <div class="hero-num-line">
               <span class="hero-num" id="heroPower">0.0</span>
@@ -150,7 +154,7 @@
             <p>充电中自动刷新曲线，支持点击展开全维度交互分析</p>
           </div>
           <div class="head-btns">
-            <button type="button" id="csvPollSel" class="rate-pill" aria-label="切换曲线刷新频率" title="点击切换曲线自动刷新间隔">5s</button>
+            <button type="button" id="csvPollSel" class="rate-pill" aria-label="选择曲线刷新频率" title="选择曲线自动刷新间隔"><span>5s</span><i class="rate-chev">▾</i></button>
             <button class="text-btn danger" id="deleteCsvBtn" type="button">删除</button>
             <button class="text-btn" id="exportCsvBtn" type="button">导出</button>
           </div>
@@ -937,6 +941,20 @@
   </div>
 
 
+
+  <!-- ColorOS 刷新频率选择底部弹层 -->
+  <div class="mx-sheet-layer" id="rateSheet" hidden>
+    <div class="mx-sheet-dim" data-close-rate></div>
+    <div class="mx-sheet cos-sheet" role="dialog" aria-modal="true" aria-labelledby="rateSheetTitle">
+      <div class="cos-sheet-handle" aria-hidden="true"></div>
+      <h2 class="mx-sheet__title" id="rateSheetTitle">选择刷新频率</h2>
+      <div class="mx-sheet__options" id="rateOptions" role="listbox"></div>
+      <div class="mx-sheet__actions">
+        <button type="button" class="mx-btn" data-close-rate>取消</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 已安装应用选择底部弹层 -->
   <div class="mx-sheet-layer" id="appsSheet" hidden>
     <div class="mx-sheet-dim" data-close-apps></div>
@@ -965,6 +983,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=58"></script>
+  <script src="app.js?v=60"></script>
 </body>
 </html>

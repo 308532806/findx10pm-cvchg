@@ -3126,26 +3126,43 @@
     }
   }
 
-  var POWER_POLL_OPTS = [500, 1000, 2000, 5000];
-  var CSV_POLL_OPTS = [0, 3000, 5000, 10000, 30000];
+  var POWER_POLL_OPTS = [
+    { val: 500,  label: "0.5 秒（极速实时）", short: "0.5s 刷新" },
+    { val: 1000, label: "1 秒（默认推荐）",   short: "1s 刷新" },
+    { val: 2000, label: "2 秒（均衡）",       short: "2s 刷新" },
+    { val: 5000, label: "5 秒（省电）",       short: "5s 刷新" }
+  ];
+  var CSV_POLL_OPTS = [
+    { val: 3000,  label: "3 秒（高频绘制）",  short: "3s" },
+    { val: 5000,  label: "5 秒（默认推荐）",  short: "5s" },
+    { val: 10000, label: "10 秒（均衡）",     short: "10s" },
+    { val: 30000, label: "30 秒（低频）",     short: "30s" }
+  ];
 
-  function fmtPowerPoll(ms) {
-    return (ms < 1000 ? "0.5s" : (ms / 1000) + "s") + " 刷新";
-  }
-  function fmtCsvPoll(ms) {
-    return ms === 0 ? "手动" : ((ms / 1000) + "s");
+  function findOpt(opts, val, fallback) {
+    for (var i = 0; i < opts.length; i++) if (opts[i].val === val) return opts[i];
+    return fallback;
   }
   function renderPollLabels() {
-    if ($("powerPollSel")) $("powerPollSel").textContent = fmtPowerPoll(POLL_MS);
-    if ($("csvPollSel")) $("csvPollSel").textContent = fmtCsvPoll(CSV_POLL_MS);
+    var po = findOpt(POWER_POLL_OPTS, POLL_MS, POWER_POLL_OPTS[1]);
+    var co = findOpt(CSV_POLL_OPTS, CSV_POLL_MS, CSV_POLL_OPTS[1]);
+    if ($("powerPollSel")) {
+      var ps = $("powerPollSel").querySelector("span");
+      if (ps) ps.textContent = po.short; else $("powerPollSel").textContent = po.short;
+    }
+    if ($("csvPollSel")) {
+      var cs = $("csvPollSel").querySelector("span");
+      if (cs) cs.textContent = co.short; else $("csvPollSel").textContent = co.short;
+    }
   }
 
   function loadPollPrefs() {
     try {
       var sp = parseInt(localStorage.getItem("cvchg_power_poll_ms"), 10);
-      if (POWER_POLL_OPTS.indexOf(sp) >= 0) POLL_MS = sp;
+      if (POWER_POLL_OPTS.some(function (o) { return o.val === sp; })) POLL_MS = sp;
       var cp = parseInt(localStorage.getItem("cvchg_csv_poll_ms"), 10);
-      if (CSV_POLL_OPTS.indexOf(cp) >= 0) CSV_POLL_MS = cp;
+      if (CSV_POLL_OPTS.some(function (o) { return o.val === cp; })) CSV_POLL_MS = cp;
+      else CSV_POLL_MS = 5000;
     } catch (e) {}
     renderPollLabels();
   }
@@ -3193,25 +3210,58 @@
     }, CSV_POLL_MS);
   }
 
+  function openRateSheet(title, opts, curVal, onPick) {
+    var sheet = $("rateSheet"), host = $("rateOptions"), ttl = $("rateSheetTitle");
+    if (!sheet || !host) return;
+    if (ttl) ttl.textContent = title;
+    host.textContent = "";
+    for (var i = 0; i < opts.length; i++) {
+      (function (opt) {
+        var active = opt.val === curVal;
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "mx-sheet__opt" + (active ? " active" : "");
+        var sp = document.createElement("span");
+        sp.textContent = opt.label;
+        var ck = document.createElement("span");
+        ck.textContent = active ? "✓" : "";
+        btn.appendChild(sp);
+        btn.appendChild(ck);
+        btn.addEventListener("click", function () {
+          sheet.hidden = true;
+          onPick(opt.val);
+        });
+        host.appendChild(btn);
+      })(opts[i]);
+    }
+    sheet.hidden = false;
+  }
+
   function bindPollControls() {
     onEl("powerPollSel", "click", function () {
-      var idx = POWER_POLL_OPTS.indexOf(POLL_MS);
-      var v = POWER_POLL_OPTS[(idx + 1) % POWER_POLL_OPTS.length];
-      POLL_MS = v;
-      renderPollLabels();
-      try { localStorage.setItem("cvchg_power_poll_ms", String(v)); } catch (e) {}
-      restartStatusTimer();
-      toast("功率刷新间隔已设为 " + (v < 1000 ? "0.5s" : (v / 1000) + "s"));
+      openRateSheet("选择实时功率刷新频率", POWER_POLL_OPTS, POLL_MS, function (v) {
+        POLL_MS = v;
+        renderPollLabels();
+        try { localStorage.setItem("cvchg_power_poll_ms", String(v)); } catch (e) {}
+        restartStatusTimer();
+        toast("功率刷新频率已设为 " + (v < 1000 ? "0.5 秒" : (v / 1000) + " 秒"));
+      });
     });
     onEl("csvPollSel", "click", function () {
-      var idx = CSV_POLL_OPTS.indexOf(CSV_POLL_MS);
-      var v = CSV_POLL_OPTS[(idx + 1) % CSV_POLL_OPTS.length];
-      CSV_POLL_MS = v;
-      renderPollLabels();
-      try { localStorage.setItem("cvchg_csv_poll_ms", String(v)); } catch (e) {}
-      restartCsvTimer();
-      toast(v === 0 ? "曲线自动刷新已关闭" : ("曲线刷新间隔已设为 " + (v / 1000) + "s"));
+      openRateSheet("选择充电曲线刷新频率", CSV_POLL_OPTS, CSV_POLL_MS, function (v) {
+        CSV_POLL_MS = v;
+        renderPollLabels();
+        try { localStorage.setItem("cvchg_csv_poll_ms", String(v)); } catch (e) {}
+        restartCsvTimer();
+        toast("曲线刷新频率已设为 " + (v / 1000) + " 秒");
+      });
     });
+    var closeRateEls = document.querySelectorAll("[data-close-rate]");
+    for (var r = 0; r < closeRateEls.length; r++) {
+      closeRateEls[r].addEventListener("click", function () {
+        if ($("rateSheet")) $("rateSheet").hidden = true;
+      });
+    }
   }
 
   initTheme();
