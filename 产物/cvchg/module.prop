@@ -1,0 +1,7 @@
+id=cvchg
+name=恒压充电控制 (Find X10 Pro Max)
+version=v1.24.5-pmx110.1
+versionCode=91
+author=308532806 (adapted from aapplle/op13-cvchg)
+description=适配 OPPO Find X10 Pro Max (PMX110 / MT6995 / ColorOS 17) 的 1S 单电芯 UFCS/PPS 恒压快充、闭环温控、协议控制与充电曲线记录模块
+updateJson=
