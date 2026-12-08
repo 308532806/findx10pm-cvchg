@@ -862,7 +862,7 @@
     var fcc = num(d.BATT_FCC, 0);
     var capText = fcc > 0 ? (rm >= 0 ? (rm + "/" + fcc + "mAh") : (fcc + "mAh")) : "";
     if (d.BATT_CYCLE && parseInt(d.BATT_CYCLE, 10) > 0) {
-      capText = (capText ? (capText + " · ") : "") + d.BATT_CYCLE + "次循环";
+      capText = (capText ? (capText + " · ") : "") + d.BATT_CYCLE + "次";
     }
     if (soh && soh !== "0") {
       renderKvTwoLine($("battSoh"), soh + "%", capText);

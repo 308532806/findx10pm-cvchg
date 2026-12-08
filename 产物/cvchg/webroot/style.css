@@ -2333,10 +2333,10 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   width: 100%;
 }
 .kv-cell b .kv-sub {
-  font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 10.5px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
   max-width: 100%;
 }
 
