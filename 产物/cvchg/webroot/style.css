@@ -841,6 +841,9 @@ html, body {
   margin-bottom: 10px;
 }
 .csv-stats span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: var(--mx-surface-2);
   border-radius: 10px;
   padding: 7px 6px;

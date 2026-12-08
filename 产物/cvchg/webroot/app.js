@@ -1839,7 +1839,7 @@
     R.vals.target.textContent = pt.target;
   }
 
-  function openCsvModal() {
+  function openCsvModal(preserveScrub) {
     var detail = state.csvDetail;
     if (!detail) {
       toast("暂无可分析的 CSV 会话");
@@ -1852,7 +1852,13 @@
     $("csvModalKicker").textContent = "会话分析 · " + proto;
     $("csvModalTitle").textContent = (sClock !== "—" ? (sClock + " ~ " + eClock) : detail.file);
     $("csvModalSub").textContent = valOr(kv.ROWS, detail.points.length) + " 采样点 · 时长 " + fmtDuration(num(kv.DURATION_S, 0)) + " · " + detail.file;
-    state.csvScrubIdx = null;
+    if (!preserveScrub) {
+      state.csvScrubIdx = null;
+    } else if (state.csvScrubIdx !== null && detail.points.length > 0) {
+      state.csvScrubIdx = Math.min(state.csvScrubIdx, detail.points.length - 1);
+    } else {
+      state.csvScrubIdx = null;
+    }
     syncSeriesChipsUi();
     renderCsvDetailKpis(kv, detail.points);
     try { renderCsvDetailChart(); } catch (e) { csvDetailPlot = null; }
@@ -1931,7 +1937,7 @@
     renderCsvChart(points);
     var modal = $("csvModalBackdrop");
     if (modal && !modal.hidden) {
-      openCsvModal();
+      openCsvModal(true);
     }
     return true;
   }
@@ -3221,7 +3227,7 @@
     if ($("csvLiveBadge")) $("csvLiveBadge").hidden = !(state.zwRunning && CSV_POLL_MS > 0);
     if (CSV_POLL_MS <= 0) return;
     csvTimer = setInterval(function () {
-      if (document.hidden || csvAutoBusy || state.csvLoading) return;
+      if (document.hidden || csvAutoBusy || state.csvLoading || csvScrubbing) return;
       var modal = $("csvModalBackdrop");
       var modalOpen = !!(modal && !modal.hidden);
       if (state.tab !== "overview" && !modalOpen) return;
