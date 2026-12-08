@@ -54,7 +54,7 @@ jobs:
 
           gh release create "$VER" "/tmp/$ZIP_NAME" \
             --title "${VER} (自动同步上游 ${UP_TAG})" \
-            --notes "自动同步上游 \`aapplle/op13-cvchg\` **${UP_TAG}** 核心控充引擎，已通过全部语法与打包门禁，完整保留 Find X10 Pro Max (PMX110) 1S 适配、集成温控与原生 WebUI。\n\n完整更新日志请见仓库 \`CHANGELOG.md\`（KernelSU 更新界面已自动同步）。"
+            --notes-file "${{ steps.sync.outputs.NOTES_FILE }}"
 
       - name: Open Issue on Merge Conflict
         if: steps.sync.outputs.CONFLICT == 'true'

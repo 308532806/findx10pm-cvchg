@@ -182,6 +182,36 @@ def main() -> int:
 
         write_prop(new_ver, new_vc)
 
+        # PMX110 适配与集成温控不变量回归校验（防止上游合入意外覆盖关键定制）
+        invariants_err = []
+        with open(os.path.join(REPO_ROOT, "src", "cvchg.sh"), "r", encoding="utf-8") as _f:
+            _cv = _f.read()
+        with open(os.path.join(REPO_ROOT, "产物", "cvchg", "lib", "common.sh"), "r", encoding="utf-8") as _f:
+            _cm = _f.read()
+        with open(PROP_FILE, "r", encoding="utf-8") as _f:
+            _mp = _f.read()
+        if "CELL_SERIES" not in _cv or "CURR_REF" not in _cv:
+            invariants_err.append("src/cvchg.sh 缺失 PMX110 1S 单电芯/CURR_REF 适配")
+        if "TH_PID" not in _cm or "bin/thermald.sh" not in _cm:
+            invariants_err.append("lib/common.sh 缺失 thermald.sh 进程管控逻辑")
+        if "updateJson=" not in _mp:
+            invariants_err.append("module.prop 缺失 updateJson 在线更新地址")
+
+        if invariants_err:
+            for rel_path, raw in backups.items():
+                with open(os.path.join(REPO_ROOT, rel_path), "wb") as f:
+                    f.write(raw)
+            run(["git", "checkout", "--", PROP_FILE, "产物/cvchg/bin/cvchg.sh"], cwd=REPO_ROOT, check=False)
+            write_conflict(up_tag, up_url, up_body, "PMX110 定制不变量校验失败：\n" + "\n".join(f"- {e}" for e in invariants_err))
+            return 0
+
+        # 检查上游是否改动了未自动合并的定制层文件（如 service.sh / webroot / webui.sh），并在更新说明中提示
+        extra_changed = []
+        diff_out = run(["git", "diff", "--name-only", base_sha, new_sha], cwd=up_dir, check=False).stdout.splitlines()
+        for df in diff_out:
+            if df not in MERGE_FILES and not df.startswith("产物/cvchg/bin/cvchg.sh"):
+                extra_changed.append(df)
+
         # 运行打包与静态门禁校验
         pack = run(["bash", os.path.join(REPO_ROOT, "src", "build.sh"), "--pack-only"], cwd=REPO_ROOT, check=False)
         if pack.returncode != 0:
@@ -239,7 +269,26 @@ def main() -> int:
         set_output("NEW_VERSION", new_ver)
         set_output("UPSTREAM_TAG", up_tag)
         set_output("ZIP_NAME", zip_name)
+        notes_path = "/tmp/cvchg_release_notes.md"
+        notes_lines = [
+            f"自动同步上游 `{up_repo}` **{up_tag}** 核心控充引擎，已通过全部语法、PMX110 不变量与打包门禁。",
+            "",
+            "完整保留 OPPO Find X10 Pro Max (PMX110) 1S 单电芯适配、集成温控守护、默认游戏名单与原生 WebUI。",
+            "",
+            "### 上游更新说明",
+            summary_body,
+        ]
+        if extra_changed:
+            notes_lines += [
+                "",
+                "### 备注：上游本次还修改了以下定制层文件（未自动覆盖以防破坏本地定制）",
+                *[f"- `{x}`" for x in extra_changed[:15]],
+            ]
+        with open(notes_path, "w", encoding="utf-8") as nf:
+            nf.write("\n".join(notes_lines) + "\n")
+
         set_output("ZIP_PATH", os.path.join("产物", zip_name))
+        set_output("NOTES_FILE", notes_path)
         return 0
 
 
