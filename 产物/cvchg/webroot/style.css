@@ -1402,55 +1402,112 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   html:not([data-theme="light"]) #themeBtn .ico-moon { display: block; }
 }
 
-
 /* ============================================================================
-   v1.25.0 视觉美化增强 & 集成温控界面样式
+   v1.25.1 原生极简配色与集成温控界面样式（克制无渐变，贴近原生系统设置）
    ============================================================================ */
-.hero-card {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(155deg, var(--mx-surface) 0%, color-mix(in srgb, var(--mx-primary) 5%, var(--mx-surface)) 100%);
-  box-shadow: var(--mx-shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+:root {
+  --mx-bg: #f4f5f7;
+  --mx-surface: #ffffff;
+  --mx-surface-2: #f1f3f6;
+  --mx-surface-3: #e6e9ef;
+  --mx-border: rgba(15, 23, 42, 0.06);
+  --mx-divider: rgba(15, 23, 42, 0.06);
+  --mx-primary: #2563eb;
+  --mx-primary-press: #1d4ed8;
+  --mx-primary-tint: rgba(37, 99, 235, 0.09);
+  --mx-primary-text: #1d4ed8;
+  --mx-green: #16a34a;
+  --mx-green-tint: rgba(22, 163, 74, 0.10);
+  --mx-amber: #d97706;
+  --mx-amber-tint: rgba(217, 119, 6, 0.11);
+  --mx-red: #dc2626;
+  --mx-red-tint: rgba(220, 38, 38, 0.09);
+  --mx-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.035);
+  --mx-shadow-float: 0 6px 20px rgba(15, 23, 42, 0.09);
+  --radius-card: 18px;
 }
 
-.thermal-hero-card {
-  position: relative;
-  overflow: hidden;
-  padding: 18px;
-  background: linear-gradient(150deg, var(--mx-surface) 0%, color-mix(in srgb, var(--mx-green) 6%, var(--mx-surface)) 100%);
-  box-shadow: var(--mx-shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --mx-bg: #09090b;
+    --mx-surface: #161618;
+    --mx-surface-2: #202024;
+    --mx-surface-3: #2a2a30;
+    --mx-border: rgba(255, 255, 255, 0.07);
+    --mx-divider: rgba(255, 255, 255, 0.07);
+    --mx-primary: #3b82f6;
+    --mx-primary-press: #2563eb;
+    --mx-primary-tint: rgba(59, 130, 246, 0.15);
+    --mx-primary-text: #60a5fa;
+    --mx-green: #22c55e;
+    --mx-green-tint: rgba(34, 197, 94, 0.14);
+    --mx-amber: #f59e0b;
+    --mx-amber-tint: rgba(245, 158, 11, 0.14);
+    --mx-red: #ef4444;
+    --mx-red-tint: rgba(239, 68, 68, 0.14);
+    --mx-nav-bg: rgba(22, 22, 24, 0.92);
+  }
 }
+
+:root[data-theme="dark"] {
+  --mx-bg: #09090b;
+  --mx-surface: #161618;
+  --mx-surface-2: #202024;
+  --mx-surface-3: #2a2a30;
+  --mx-border: rgba(255, 255, 255, 0.07);
+  --mx-divider: rgba(255, 255, 255, 0.07);
+  --mx-primary: #3b82f6;
+  --mx-primary-press: #2563eb;
+  --mx-primary-tint: rgba(59, 130, 246, 0.15);
+  --mx-primary-text: #60a5fa;
+  --mx-green: #22c55e;
+  --mx-green-tint: rgba(34, 197, 94, 0.14);
+  --mx-amber: #f59e0b;
+  --mx-amber-tint: rgba(245, 158, 11, 0.14);
+  --mx-red: #ef4444;
+  --mx-red-tint: rgba(239, 68, 68, 0.14);
+  --mx-nav-bg: rgba(22, 22, 24, 0.92);
+}
+
+.hero-card,
+.thermal-hero-card {
+  background: var(--mx-surface);
+  border: 1px solid var(--mx-border);
+  padding: 18px;
+}
+
 .thermal-hero-card.mode-game {
-  background: linear-gradient(150deg, var(--mx-surface) 0%, color-mix(in srgb, var(--mx-primary) 10%, var(--mx-surface)) 100%);
+  border-color: color-mix(in srgb, var(--mx-primary) 28%, var(--mx-border));
 }
 .thermal-hero-card.mode-charge {
-  background: linear-gradient(150deg, var(--mx-surface) 0%, color-mix(in srgb, var(--mx-green) 10%, var(--mx-surface)) 100%);
+  border-color: color-mix(in srgb, var(--mx-green) 28%, var(--mx-border));
 }
 .thermal-hero-card.mode-warn {
-  background: linear-gradient(150deg, var(--mx-surface) 0%, color-mix(in srgb, var(--mx-amber) 12%, var(--mx-surface)) 100%);
+  border-color: color-mix(in srgb, var(--mx-amber) 34%, var(--mx-border));
 }
 
-/* 悬浮毛玻璃导航与保存栏 */
+/* 克制原生底部导航栏 */
 .floating-nav {
-  background: color-mix(in srgb, var(--mx-nav-bg) 82%, transparent) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  backdrop-filter: blur(22px) saturate(180%);
+  background: var(--mx-nav-bg) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--mx-nav-border);
 }
 .floating-nav .nav-item {
   min-width: 0;
   padding-left: 10px;
   padding-right: 10px;
+  border-radius: 999px;
 }
-.save-bar {
-  -webkit-backdrop-filter: blur(20px) saturate(170%);
-  backdrop-filter: blur(20px) saturate(170%);
+.floating-nav .nav-item.active {
+  background: var(--mx-primary-tint);
 }
 
 /* 总览卡片底部温控快览条 */
 .th-quick-strip {
   margin-top: 12px;
   padding: 10px 12px;
-  border-radius: 13px;
+  border-radius: 12px;
   background: var(--mx-surface-2);
   border: 1px solid var(--mx-border);
   display: flex;
@@ -1458,10 +1515,9 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   justify-content: space-between;
   gap: 8px;
   cursor: pointer;
-  transition: transform 0.14s ease, background 0.14s ease;
+  transition: background 0.14s ease;
 }
 .th-quick-strip:active {
-  transform: scale(0.985);
   background: var(--mx-surface-3);
 }
 .th-qs-left, .th-qs-right {
@@ -1471,15 +1527,15 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   min-width: 0;
 }
 .th-qs-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex: none;
   background: var(--mx-text-muted);
 }
-.th-qs-dot.ok { background: var(--mx-green); box-shadow: 0 0 0 3px var(--mx-green-tint); }
-.th-qs-dot.game { background: var(--mx-primary); box-shadow: 0 0 0 3px var(--mx-primary-tint); }
-.th-qs-dot.warn { background: var(--mx-amber); box-shadow: 0 0 0 3px var(--mx-amber-tint); }
+.th-qs-dot.ok { background: var(--mx-green); }
+.th-qs-dot.game { background: var(--mx-primary); }
+.th-qs-dot.warn { background: var(--mx-amber); }
 .th-qs-label {
   font-size: 12.5px;
   font-weight: 600;
@@ -1492,6 +1548,7 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   font-size: 11.5px;
   color: var(--mx-text-sec);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .th-qs-arrow {
   font-size: 15px;
@@ -1499,7 +1556,7 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   line-height: 1;
 }
 
-/* 温控 Hero 内部布局 */
+/* 温控态势头 */
 .th-hero-top {
   display: flex;
   align-items: center;
@@ -1516,19 +1573,19 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
 }
 .th-hero-mode {
   margin: 0;
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 700;
-  letter-spacing: -0.4px;
+  letter-spacing: -0.3px;
 }
 .th-hero-sub {
-  margin: 5px 0 0;
+  margin: 4px 0 0;
   font-size: 12px;
   color: var(--mx-text-sec);
 }
 .th-temp-badge {
-  width: 72px;
-  height: 72px;
-  border-radius: 20px;
+  width: 68px;
+  height: 68px;
+  border-radius: 16px;
   flex: none;
   background: var(--mx-surface-2);
   border: 1px solid var(--mx-border);
@@ -1539,7 +1596,7 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   font-variant-numeric: tabular-nums;
 }
 .th-temp-badge b {
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 700;
   line-height: 1.1;
   color: var(--mx-text);
@@ -1552,14 +1609,13 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
 .th-drop-banner {
   margin-top: 10px;
   padding: 8px 11px;
-  border-radius: 11px;
+  border-radius: 10px;
   background: var(--mx-amber-tint);
   color: var(--mx-amber);
   font-size: 11.5px;
   line-height: 1.4;
 }
 
-/* 温控保存按钮行 */
 .th-actions-row {
   display: flex;
   justify-content: flex-end;
@@ -1567,7 +1623,7 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   margin-top: 14px;
 }
 
-/* 游戏名单标签区 */
+/* 游戏名单标签 */
 .game-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1579,11 +1635,13 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
-  border-radius: 999px;
-  background: var(--mx-primary-tint);
-  color: var(--mx-primary-text);
+  border-radius: 9px;
+  background: var(--mx-surface-2);
+  border: 1px solid var(--mx-border);
+  color: var(--mx-text);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   max-width: 100%;
 }
 .game-chip span {
@@ -1594,14 +1652,13 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
 .game-chip button {
   border: 0;
   background: transparent;
-  color: inherit;
+  color: var(--mx-text-sec);
   font-size: 14px;
   line-height: 1;
   padding: 0 2px;
   cursor: pointer;
-  opacity: 0.75;
 }
-.game-chip button:active { opacity: 1; transform: scale(0.9); }
+.game-chip button:active { color: var(--mx-red); }
 
 .game-add-row {
   display: flex;
@@ -1614,7 +1671,7 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   min-width: 0;
   height: 38px;
   padding: 0 12px;
-  border-radius: 12px;
+  border-radius: 11px;
   border: 1px solid var(--mx-border);
   background: var(--mx-surface-2);
   color: var(--mx-text);

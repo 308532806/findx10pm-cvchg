@@ -45,12 +45,21 @@ fi
 
 _modpath_norm=${MODPATH%/}
 if [ -n "$_modpath_norm" ] && [ "$_modpath_norm" != "/data/adb/modules/cvchg" ]; then
-    for _cf in cvchg.conf thermal.conf games.conf camera_list.conf; do
+    for _cf in cvchg.conf thermal.conf camera_list.conf; do
         if [ -f "/data/adb/modules/cvchg/$_cf" ]; then
             ui_print "- 保留已有配置: $_cf"
             cp -af "/data/adb/modules/cvchg/$_cf" "$MODPATH/$_cf"
         fi
     done
+    if [ -f /data/adb/modules/cvchg/games.conf ]; then
+        _old_gn=$(grep -vE '^[[:space:]]*(#|$)' /data/adb/modules/cvchg/games.conf 2>/dev/null | wc -l | tr -d ' ')
+        if [ "${_old_gn:-0}" -gt 0 ]; then
+            ui_print "- 保留已有游戏名单: games.conf (${_old_gn} 款)"
+            cp -af /data/adb/modules/cvchg/games.conf "$MODPATH/games.conf"
+        else
+            ui_print "- 启用新版默认游戏名单: QQ飞车 / 王者荣耀"
+        fi
+    fi
     if [ -d /data/adb/modules/cvchg/logs ]; then
         ui_print "- 保留历史日志与充电记录: logs/"
         cp -af /data/adb/modules/cvchg/logs/. "$MODPATH/logs/" 2>/dev/null

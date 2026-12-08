@@ -373,6 +373,9 @@ while true; do
     else
         echo "[$(log_ts)] pre-start high-temp hold -> keep stock (forces released)" >> "$LOG"
     fi
+    # 立即通过 SIGUSR1 唤醒可能处于息屏 15s 深度休眠的 thermald.sh
+    find_module_pids "$MODDIR"
+    [ "${TH_PID:-0}" != "0" ] && kill -USR1 "$TH_PID" 2>/dev/null || true
     echo "[$(log_ts)] charger online -> start cvchg" >> "$LOG"
     sh "$MODDIR/bin/cvchg.sh" >> "$LOG" 2>&1
     rc=$?

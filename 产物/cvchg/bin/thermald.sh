@@ -1,12 +1,13 @@
 #!/system/bin/sh
 export PATH="/data/adb/ksu/bin:/data/adb/ap/bin:/data/adb/magisk:$PATH"
 # ============================================================================
-# thermald.sh — 集成动态温控、游戏性能解放与 Horae 协同守护进程
-#   - 游戏前台 (GAME_BOOST=1): 停温控服务 + shell-temp=40000 + game_opt=1
-#   - 充电协同 (CHARGE_BOOST=1): 停温控服务 + shell-temp=40000 (协助 cvchg UFCS/PPS 控充)
-#   - 相机前台 (HORAE_ENABLE=1): 自动回退 LEVEL=0 防录像过热掉帧
-#   - 过温分级保护: 游戏先轻降档 (LEVEL=3) 再完全恢复 (LEVEL=0)
-#   - 零冲突保证: 绝不触碰 /proc/oplus-votable/* 与 thermal_zone*/emul_temp
+# thermald.sh — 超低功耗集成动态温控、游戏解放与 Horae 协同守护进程
+#   功耗与开销优化：
+#     1) 全链路 sysfs/procfs 采用 Shell 内置 read -r，消除 cat/tr 子进程 fork
+#     2) 息屏空闲态自动进入 15s 深度休眠（跳过游戏/相机/SoC温区轮询）
+#     3) 支持 SIGUSR1 瞬时唤醒（service.sh 检测到插电后毫秒级拉起，无延迟）
+#     4) Horae 校验与空闲状态落盘按周期节流，大幅降低后台 CPU 唤醒与 I/O
+#   零冲突保证：绝不触碰 /proc/oplus-votable/* 与 thermal_zone*/emul_temp
 # ============================================================================
 case "$0" in
     */*) _tdir=${0%/*} ;;
@@ -38,10 +39,20 @@ AC_ONLINE="/sys/class/power_supply/ac/online"
 WLS_ONLINE="/sys/class/power_supply/wireless/online"
 
 FAKE_TEMP=40000
-DUMPSYS_TTL=4
+DUMPSYS_TTL=6
 
 th_log() {
     printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$LOG_FILE" 2>/dev/null
+}
+
+# 0-fork 单行 sysfs/procfs 读取，结果存入 $_r（兼容 mksh/dash/busybox）
+_CR=$(printf '\r')
+read_line() {
+    _r=""
+    [ -r "$1" ] || return 1
+    IFS= read -r _r < "$1" 2>/dev/null || [ -n "$_r" ] || return 1
+    _r=${_r%"$_CR"}
+    return 0
 }
 
 # ---- 单实例锁 ----
@@ -52,7 +63,7 @@ th_lock_acquire() {
             printf '%s\n' "$$" > "$LOCKD/pid" 2>/dev/null
             return 0
         fi
-        opid=$(cat "$LOCKD/pid" 2>/dev/null | tr -d ' \t\r\n')
+        read_line "$LOCKD/pid" && opid=$_r || opid=""
         case "$opid" in
             ''|*[!0-9]*) ;;
             *)
@@ -71,7 +82,7 @@ th_lock_acquire() {
 
 th_lock_release() {
     local opid=""
-    opid=$(cat "$LOCKD/pid" 2>/dev/null | tr -d ' \t\r\n')
+    read_line "$LOCKD/pid" && opid=$_r || opid=""
     [ "$opid" = "$$" ] && rm -rf "$LOCKD" 2>/dev/null
 }
 
@@ -79,12 +90,43 @@ if ! th_lock_acquire; then
     exit 0
 fi
 
+# 支持 SIGUSR1 立即打断休眠（插电瞬间毫秒级唤醒）
 _nap_pid=""
+_wake_now=0
+on_usr1() {
+    _wake_now=1
+    [ -n "$_nap_pid" ] && kill "$_nap_pid" 2>/dev/null
+}
+trap on_usr1 USR1
+
 nap() {
+    _wake_now=0
     sleep "$1" &
     _nap_pid=$!
     wait "$_nap_pid" 2>/dev/null
     _nap_pid=""
+}
+
+# 探测背光亮度节点，用于 0-fork 快速判定息屏（无节点时安全回退）
+BL_NODE=""
+detect_backlight() {
+    local f
+    for f in /sys/class/backlight/panel0-backlight/brightness \
+             /sys/class/backlight/*/brightness \
+             /sys/class/leds/lcd-backlight/brightness; do
+        if [ -r "$f" ]; then
+            BL_NODE="$f"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# 快速判断息屏：仅在明确读到亮度为 0 时返回 0（息屏），其余情况返回 1（亮屏或未知）
+is_screen_off_fast() {
+    [ -n "$BL_NODE" ] || return 1
+    read_line "$BL_NODE" || return 1
+    [ "$_r" = "0" ]
 }
 
 ensure_th_conf() {
@@ -100,14 +142,16 @@ ensure_th_conf() {
         fi
     fi
     [ -f "$GAME_CONFIG" ] || {
-        printf '# 每行添加一个游戏包名（保存后自动热加载）\n' > "$GAME_CONFIG"
+        printf '# 游戏名单（每行一个包名，保存后自动热加载）\ncom.tencent.tmgp.speedmobile\ncom.tencent.tmgp.sgame\n' > "$GAME_CONFIG"
         chmod 0644 "$GAME_CONFIG" 2>/dev/null
     }
 }
 
 read_games() {
     GAMES=$(tr -d '\r' 2>/dev/null < "$GAME_CONFIG" | sed -e 's/#.*//' -e 's/[[:space:]]//g' | grep -v '^$')
-    GAMES_N=$(echo $GAMES | wc -w | tr -d ' ')
+    GAMES_N=0
+    local _g
+    for _g in $GAMES; do GAMES_N=$((GAMES_N + 1)); done
 }
 
 read_camera() {
@@ -117,19 +161,25 @@ read_camera() {
 rotate_th_log() {
     local n
     [ -f "$LOG_FILE" ] || return 0
-    n=$(wc -l < "$LOG_FILE" 2>/dev/null | tr -d ' ')
+    n=$(wc -l < "$LOG_FILE" 2>/dev/null)
+    n=${n##* }
     if [ "${n:-0}" -gt "${TH_LOG_MAX_LINES:-150}" ]; then
         tail -n "${TH_LOG_MAX_LINES:-150}" "$LOG_FILE" > "$LOG_FILE.tmp.$$" 2>/dev/null && mv -f "$LOG_FILE.tmp.$$" "$LOG_FILE" 2>/dev/null
     fi
 }
 
+# 0-fork 电池温度读取（单位 0.1℃）
 read_batt_tenth() {
-    local t
-    t=$(tr -d ' \t\r\n' 2>/dev/null < "$BATT_TEMP")
-    [ -z "$t" ] && t=$(tr -d ' \t\r\n' 2>/dev/null < /sys/class/power_supply/bms/temp)
-    case "$t" in ''|*[!0-9]*) return ;; esac
+    local t=""
+    if read_line "$BATT_TEMP"; then
+        t=$_r
+    elif read_line /sys/class/power_supply/bms/temp; then
+        t=$_r
+    fi
+    case "$t" in ''|*[!0-9]*) SNAP_BATT=""; return 1 ;; esac
     [ "$t" -gt 1000 ] && t=$((t / 100))
-    echo "$t"
+    SNAP_BATT=$t
+    return 0
 }
 
 SOC_DROP=""
@@ -141,21 +191,23 @@ find_soc_zones() {
     local z ty _em
     SOC_TEMP_FILES=""
     SOC_SKIPPED=0
+    SOC_ZONE_N=0
     if [ "$TH_SOC_FILTER" != "1" ]; then
         SOC_DROP=""
         HOT_STUCK=0
     fi
     for z in /sys/class/thermal/thermal_zone*; do
         [ -d "$z" ] || continue
-        ty=$(cat "$z/type" 2>/dev/null)
+        read_line "$z/type" || continue
+        ty=$_r
         [ -n "$ty" ] || continue
         case ",$TH_SOC_IGNORE," in *",$ty,"*) continue ;; esac
         if ! th_zone_is_temp "$ty"; then
             case "$ty" in cpu*|gpu*) SOC_SKIPPED=$((SOC_SKIPPED + 1)) ;; esac
             continue
         fi
-        if [ "$TH_SOC_FILTER" = "1" ] && [ -f "$z/emul_temp" ]; then
-            _em=$(cat "$z/emul_temp" 2>/dev/null)
+        if [ "$TH_SOC_FILTER" = "1" ] && read_line "$z/emul_temp"; then
+            _em=$_r
             case "$_em" in
                 ''|*[!0-9]*|0) ;;
                 *)
@@ -165,13 +217,18 @@ find_soc_zones() {
             esac
         fi
         SOC_TEMP_FILES="$SOC_TEMP_FILES $z/temp"
+        SOC_ZONE_N=$((SOC_ZONE_N + 1))
     done
-    SOC_ZONE_N=$(echo $SOC_TEMP_FILES | wc -w | tr -d ' ')
 }
 
+# 0-fork 温度快照（仅在工作态或定期刷新时扫描 SoC 温区）
 snap_temps() {
-    local _retry=0 f z t _need_hits
-    SNAP_BATT=$(read_batt_tenth)
+    local scan_soc=${1:-1} _retry=0 f z t _need_hits _min_mc
+    read_batt_tenth || true
+    if [ "$scan_soc" != "1" ]; then
+        return 0
+    fi
+    _min_mc=$((TH_SOC_MIN_VALID * 1000))
     while [ "$_retry" -lt 3 ]; do
         SNAP_SOC=0; SNAP_SOC2=0; SNAP_HOT=""; SNAP_HOTF=""
         for f in $SOC_TEMP_FILES; do
@@ -179,9 +236,10 @@ snap_temps() {
             if [ "$TH_SOC_FILTER" = "1" ]; then
                 case " $SOC_DROP " in *" $z "*) continue ;; esac
             fi
-            t=$(cat "$f" 2>/dev/null)
+            read_line "$f" || continue
+            t=$_r
             case "$t" in ''|*[!0-9]*) continue ;; esac
-            [ "$t" -lt $((TH_SOC_MIN_VALID * 1000)) ] && continue
+            [ "$t" -lt "$_min_mc" ] && continue
             [ "$t" -gt 150000 ] && continue
             if [ "$t" -gt "$SNAP_SOC" ]; then
                 SNAP_SOC2=$SNAP_SOC
@@ -201,7 +259,8 @@ snap_temps() {
                 fi
                 if [ "$HOT_STUCK" -ge "$_need_hits" ] && [ "$SNAP_SOC" -ge 80000 ]; then
                     case " $SOC_DROP " in *" $SNAP_HOTF "*) ;; *) SOC_DROP="$SOC_DROP $SNAP_HOTF" ;; esac
-                    th_log "温区 $(cat "$SNAP_HOTF/type" 2>/dev/null) 连续 ${HOT_STUCK} 次恒为 $((SNAP_SOC / 1000))℃(阈值/卡死节点), 已剔除"
+                    read_line "$SNAP_HOTF/type" || _r="unknown"
+                    th_log "温区 $_r 连续 ${HOT_STUCK} 次恒为 $((SNAP_SOC / 1000))℃(阈值/卡死节点), 已剔除"
                     HOT_STUCK=0; HOT_PREV_F=""; HOT_PREV_V=""
                     _retry=$((_retry + 1))
                     continue
@@ -214,16 +273,20 @@ snap_temps() {
         fi
         break
     done
-    [ -n "$SNAP_HOTF" ] && SNAP_HOT=$(cat "$SNAP_HOTF/type" 2>/dev/null)
+    if [ -n "$SNAP_HOTF" ] && read_line "$SNAP_HOTF/type"; then
+        SNAP_HOT=$_r
+    fi
 }
 
 soc_drop_names() {
-    local _z _n
+    local _z _out=""
     [ "$TH_SOC_FILTER" = "1" ] || return 0
     for _z in $SOC_DROP; do
-        _n=$(cat "$_z/type" 2>/dev/null)
-        [ -n "$_n" ] && printf '%s ' "$_n"
+        if read_line "$_z/type" && [ -n "$_r" ]; then
+            _out="${_out:+$_out }$_r"
+        fi
     done
+    printf '%s' "$_out"
 }
 
 fmt_tenth() { echo "$(($1 / 10)).$(($1 % 10))"; }
@@ -231,8 +294,7 @@ fmt_tenth() { echo "$(($1 / 10)).$(($1 % 10))"; }
 FG_CACHE=""; FG_TS=0; SCREEN_CACHE=""; SCR_TS=0
 
 fg_pkg_dumpsys() {
-    local now
-    now=$(date +%s)
+    local now=$1
     if [ $((now - FG_TS)) -ge "$DUMPSYS_TTL" ]; then
         FG_CACHE=$(dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity' \
             | sed -n 's/.* u[0-9]* \([A-Za-z0-9_.]*\)\/.*/\1/p' | sort -u)
@@ -242,9 +304,12 @@ fg_pkg_dumpsys() {
 }
 
 screen_awake() {
-    local now w
-    now=$(date +%s)
-    if [ $((now - SCR_TS)) -ge 2 ]; then
+    local now=$1 w
+    if [ -n "$BL_NODE" ] && read_line "$BL_NODE"; then
+        [ "$_r" != "0" ]
+        return $?
+    fi
+    if [ $((now - SCR_TS)) -ge 4 ]; then
         w=$(dumpsys power 2>/dev/null | grep -m1 -o 'mWakefulness=[A-Za-z]*')
         SCREEN_CACHE="$w"
         SCR_TS=$now
@@ -253,61 +318,65 @@ screen_awake() {
 }
 
 detect_game() {
-    local pkg pids pid fg cs skip_dump
+    local now=$1 pkg pids pid fg cs skip_dump
     [ -n "$GAMES" ] || return 1
     for pkg in $GAMES; do
         pids=$(pidof "$pkg" 2>/dev/null)
         [ -n "$pids" ] || continue
         fg=0; cs=""; skip_dump=0
         for pid in $pids; do
-            cs=$(cat "/proc/$pid/cpuset" 2>/dev/null)
+            read_line "/proc/$pid/cpuset" && cs=$_r || cs=""
             case "$cs" in
                 */top-app*) fg=1; break ;;
                 */background*|*/restricted*) skip_dump=1 ;;
             esac
         done
         if [ "$fg" = 0 ] && [ "$skip_dump" = 0 ]; then
-            fg_pkg_dumpsys | grep -qxF "$pkg" && fg=1
+            fg_pkg_dumpsys "$now" | grep -qxF "$pkg" && fg=1
         fi
-        if [ "$fg" = 1 ] && screen_awake; then
-            echo "$pkg"
+        if [ "$fg" = 1 ] && screen_awake "$now"; then
+            DET_GAME="$pkg"
             return 0
         fi
     done
+    DET_GAME=""
     return 1
 }
 
 camera_active() {
-    local _c _cpids _cp _cfg _cskip _ccs
+    local now=$1 _c _cpids _cp _cfg _cskip _ccs
     [ -n "$CAMERA_PKGS" ] || return 1
     for _c in $CAMERA_PKGS; do
         _cpids=$(pidof "$_c" 2>/dev/null)
         [ -n "$_cpids" ] || continue
         _cfg=0; _cskip=0
         for _cp in $_cpids; do
-            _ccs=$(cat "/proc/$_cp/cpuset" 2>/dev/null)
+            read_line "/proc/$_cp/cpuset" && _ccs=$_r || _ccs=""
             case "$_ccs" in
                 */top-app*) _cfg=1; break ;;
                 */background*|*/restricted*) _cskip=1 ;;
             esac
         done
         if [ "$_cfg" = 0 ] && [ "$_cskip" = 0 ]; then
-            fg_pkg_dumpsys | grep -qxF "$_c" && _cfg=1
+            fg_pkg_dumpsys "$now" | grep -qxF "$_c" && _cfg=1
         fi
-        if [ "$_cfg" = 1 ] && screen_awake; then
+        if [ "$_cfg" = 1 ] && screen_awake "$now"; then
             return 0
         fi
     done
     return 1
 }
 
+# 0-fork 插电检测
 is_plugged() {
     local _onf
     case "$1" in
         Charging|Full|"Not charging") return 0 ;;
     esac
     for _onf in "$USB_ONLINE" "$AC_ONLINE" "$WLS_ONLINE" /sys/class/oplus_chg/usb/online /sys/class/oplus_chg/wireless/online; do
-        [ "$(cat "$_onf" 2>/dev/null)" = "1" ] && return 0
+        if read_line "$_onf" && [ "$_r" = "1" ]; then
+            return 0
+        fi
     done
     return 1
 }
@@ -382,21 +451,21 @@ apply_level() {
     esac
     [ "$LEVEL" = "-1" ] && [ "$new" = "0" ] || th_log "$(lvl_name "$LEVEL") -> $(lvl_name "$new") $note"
     LEVEL=$new
+    STATE_DIRTY=1
 }
 
 file_sig() {
-    stat -c '%Y.%s' "$CONF" "$GAME_CONFIG" "$CAMERA_LIST" 2>/dev/null | tr '\n' ' '
+    stat -c '%Y.%s' "$CONF" "$GAME_CONFIG" "$CAMERA_LIST" 2>/dev/null
 }
 
 write_state() {
-    local stage="none" _dn _drop_n tmp="$STATE_FILE.tmp.$$"
+    local now=$1 stage="none" _dn _drop_n=0 _x tmp="$STATE_FILE.tmp.$$"
     if [ "$PROTECT" -eq 2 ]; then stage="full"
     elif [ "$PROTECT" -eq 1 ]; then stage="soft"; fi
     _dn=$(soc_drop_names)
-    _dn=${_dn% }
-    _drop_n=$(echo $_dn | wc -w | tr -d ' ')
+    for _x in $_dn; do _drop_n=$((_drop_n + 1)); done
     {
-        echo "TICK=$(date +%s)"
+        echo "TICK=$now"
         echo "LEVEL=$LEVEL"
         echo "PROTECT=$PROTECT"
         echo "STAGE=$stage"
@@ -404,7 +473,7 @@ write_state() {
         echo "BATT=${ST_BATT:-0}"
         echo "SOC=${ST_SOC:-0}"
         echo "HOTTEST=$([ -n "$SNAP_HOT" ] && echo "$SNAP_HOT $((SNAP_SOC / 1000))℃")"
-        echo "SOCDN=${_drop_n:-0}"
+        echo "SOCDN=$_drop_n"
         echo "SOCDROP=$_dn"
         echo "LIMB=$LIM_B"
         echo "LIMS=$LIM_S"
@@ -414,10 +483,12 @@ write_state() {
         echo "NGAMEOPT=$NODE_GAMEOPT"
         echo "GAMES_N=${GAMES_N:-0}"
     } > "$tmp" 2>/dev/null && mv -f "$tmp" "$STATE_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null
+    LAST_STATE_TS=$now
+    STATE_DIRTY=0
 }
 
 cleanup_exit() {
-    trap '' TERM INT HUP EXIT
+    trap '' TERM INT HUP EXIT USR1
     [ -n "$_nap_pid" ] && kill "$_nap_pid" 2>/dev/null
     [ "$LEVEL" != "0" ] && apply_level 0 "(守护退出)"
     if [ -f "$MODDIR/disable" ] || [ -f "$MODDIR/remove" ]; then
@@ -437,6 +508,7 @@ ensure_th_conf
 th_conf_read "$CONF"
 read_games
 read_camera
+detect_backlight || true
 [ -e "$TEMP_NODE" ] && NODE_SHELL=1 || NODE_SHELL=0
 [ -e "$CPUFREQ_NODE" ] && NODE_GAMEOPT=1 || NODE_GAMEOPT=0
 find_soc_zones
@@ -451,7 +523,7 @@ if [ "$TH_ENABLE" != "1" ]; then
     exit 0
 fi
 
-th_log "=== thermald 启动 === pid=$$ | shell-temp=$NODE_SHELL game_opt=$NODE_GAMEOPT | SoC温区:${SOC_ZONE_N}个 | 游戏:${GAMES_N}个"
+th_log "=== thermald 启动 === pid=$$ | shell-temp=$NODE_SHELL game_opt=$NODE_GAMEOPT | 背光节点:${BL_NODE:-无} | SoC温区:${SOC_ZONE_N}个 | 游戏:${GAMES_N}个"
 if [ "$TH_HORAE_ENABLE" = "1" ]; then
     enforce_horae_off
     HORAE_APPLIED="0"
@@ -460,58 +532,101 @@ fi
 # ================= 主循环 =================
 PROTECT=0; PROTECT_SINCE=0
 OVER_HITS=0; UNDER_HITS=0
-tick=0; CUR_GAME=""; LIM_B=0; LIM_S=0; raw_want=0; ST_BATT=0; ST_SOC=0; plugged=0
+tick=0; CUR_GAME=""; DET_GAME=""; LIM_B=0; LIM_S=0; raw_want=0
+ST_BATT=0; ST_SOC=0; SNAP_BATT=0; SNAP_SOC=0; SNAP_SOC2=0; SNAP_HOT=""; SNAP_HOTF=""
+plugged=0; STATE_DIRTY=1; LAST_STATE_TS=0; LAST_HORAE_TS=0; LAST_SOC_IDLE_TS=0; LAST_ZONE_TS=0
 
 while :; do
     [ -f "$MODDIR/disable" ] || [ -f "$MODDIR/remove" ] && cleanup_exit
 
     tick=$((tick + 1))
-    [ $((tick % 20)) -eq 1 ] && rotate_th_log
-    [ $((tick % 90)) -eq 1 ] && find_soc_zones
+    now=$(date +%s)
 
-    sig=$(file_sig)
-    if [ -n "$sig" ] && [ "$sig" != "$LAST_SIG" ]; then
-        LAST_SIG=$sig
-        th_conf_read "$CONF"
-        read_games
-        read_camera
-        find_soc_zones
-        if [ "$TH_ENABLE" != "1" ]; then
-            th_log "检测到 TH_ENABLE=0，恢复系统默认并退出"
-            apply_level 0 "(热关闭)"
-            setprop "$TH_HORAE_PROP" 1 2>/dev/null || true
-            setprop ctl.start "$TH_HORAE_SVC" 2>/dev/null || true
-            cleanup_exit
+    [ $((tick % 30)) -eq 1 ] && rotate_th_log
+
+    # 定期检查配置热重载（工作态每拍，空闲态每 2 拍）
+    if [ "$LEVEL" -gt 0 ] || [ "$((tick % 2))" -eq 1 ] || [ "$_wake_now" = "1" ]; then
+        sig=$(file_sig)
+        if [ -n "$sig" ] && [ "$sig" != "$LAST_SIG" ]; then
+            LAST_SIG=$sig
+            th_conf_read "$CONF"
+            read_games
+            read_camera
+            find_soc_zones
+            LAST_ZONE_TS=$now
+            STATE_DIRTY=1
+            if [ "$TH_ENABLE" != "1" ]; then
+                th_log "检测到 TH_ENABLE=0，恢复系统默认并退出"
+                apply_level 0 "(热关闭)"
+                setprop "$TH_HORAE_PROP" 1 2>/dev/null || true
+                setprop ctl.start "$TH_HORAE_SVC" 2>/dev/null || true
+                cleanup_exit
+            fi
+            [ "$TH_HORAE_ENABLE" = "1" ] && enforce_horae_off && LAST_HORAE_TS=$now
+            th_log "配置热重载: 游戏 ${GAMES_N}个 | 保护线 游戏 ${TH_BATT_LIMIT_GAME}℃/${TH_SOC_LIMIT_GAME}℃ 充电 ${TH_BATT_LIMIT_CHARGE}℃/${TH_SOC_LIMIT_CHARGE}℃"
         fi
-        th_log "配置热重载: 游戏 ${GAMES_N}个 | 保护线 游戏 ${TH_BATT_LIMIT_GAME}℃/${TH_SOC_LIMIT_GAME}℃ 充电 ${TH_BATT_LIMIT_CHARGE}℃/${TH_SOC_LIMIT_CHARGE}℃"
     fi
 
-    stat=$(tr -d '\r\n' 2>/dev/null < "$BATT_STATUS")
-    snap_temps
-    bt=$SNAP_BATT
-    st=$SNAP_SOC
-
+    # 0-fork 读取电池状态与插电状态
+    read_line "$BATT_STATUS" && stat=$_r || stat=""
     plugged=0
     is_plugged "$stat" && plugged=1
 
+    # 息屏深度空闲快速路径：未插电 + 已息屏 + 未在游戏/保护态 -> 零游戏/温区扫描，15s 深度休眠
+    if [ "$plugged" = "0" ] && [ "$PROTECT" -eq 0 ] && is_screen_off_fast; then
+        [ "$LEVEL" != "0" ] && apply_level 0 "(息屏休眠)"
+        CUR_GAME=""
+        if [ "$TH_HORAE_ENABLE" = "1" ] && [ $((now - LAST_HORAE_TS)) -ge 120 ]; then
+            enforce_horae_off
+            LAST_HORAE_TS=$now
+        fi
+        if [ "$STATE_DIRTY" = "1" ] || [ $((now - LAST_STATE_TS)) -ge 60 ]; then
+            read_batt_tenth || true
+            ST_BATT="${SNAP_BATT:-0}"
+            write_state "$now"
+        fi
+        nap 15
+        continue
+    fi
+
+    # 每 5 分钟重扫一次温区列表（防止热插拔或温区变化）
+    if [ $((now - LAST_ZONE_TS)) -ge 300 ]; then
+        find_soc_zones
+        LAST_ZONE_TS=$now
+    fi
+
+    # 期望模式判定（仅亮屏且未充电时扫描游戏进程）
     want=0; game=""
     if [ "$TH_GAME_BOOST" = "1" ] && [ -n "$GAMES" ]; then
-        game=$(detect_game)
-        [ -n "$game" ] && want=2
-    fi
-    if [ "$want" = "2" ] && [ "$plugged" = "1" ] && [ "$TH_GAME_WHILE_CHARGING" = "0" ]; then
-        want=0; game=""
+        if [ "$plugged" = "0" ] || [ "$TH_GAME_WHILE_CHARGING" = "1" ]; then
+            if detect_game "$now"; then
+                game=$DET_GAME
+                want=2
+            fi
+        fi
     fi
     if [ "$want" = "0" ] && [ "$TH_CHARGE_BOOST" = "1" ] && [ "$plugged" = "1" ]; then
         want=1
     fi
 
     cam_now=0
-    if [ "$TH_HORAE_ENABLE" = "1" ] && [ "$want" -gt 0 ] && camera_active; then
+    if [ "$TH_HORAE_ENABLE" = "1" ] && [ "$want" -gt 0 ] && camera_active "$now"; then
         cam_now=1
         want=0; game=""
     fi
     raw_want=$want
+
+    # 仅在工作态/保护态每拍扫 SoC 温区；亮屏空闲态每 30s 刷新一次供 WebUI 显示
+    if [ "$raw_want" -gt 0 ] || [ "$PROTECT" -ne 0 ]; then
+        snap_temps 1
+    elif [ $((now - LAST_SOC_IDLE_TS)) -ge 30 ] || [ "$STATE_DIRTY" = "1" ]; then
+        snap_temps 1
+        LAST_SOC_IDLE_TS=$now
+    else
+        snap_temps 0
+    fi
+    bt=$SNAP_BATT
+    st=$SNAP_SOC
 
     if [ "$raw_want" = "2" ]; then
         LIM_B=$TH_BATT_LIMIT_GAME; LIM_S=$TH_SOC_LIMIT_GAME
@@ -519,15 +634,14 @@ while :; do
         LIM_B=$TH_BATT_LIMIT_CHARGE; LIM_S=$TH_SOC_LIMIT_CHARGE
     fi
 
-    now=$(date +%s)
     if [ "$raw_want" -eq 0 ]; then
-        [ "$PROTECT" -ne 0 ] && th_log "离开受保护模式，过温保护状态已清除"
+        [ "$PROTECT" -ne 0 ] && th_log "离开受保护模式，过温保护状态已清除" && STATE_DIRTY=1
         PROTECT=0; OVER_HITS=0; UNDER_HITS=0
     elif [ -z "$bt" ]; then
         UNDER_HITS=0
         OVER_HITS=$((OVER_HITS + 1))
         if [ "$PROTECT" -lt 2 ] && [ "$OVER_HITS" -ge "$TH_PROTECT_HITS" ]; then
-            PROTECT=2; PROTECT_SINCE=$now
+            PROTECT=2; PROTECT_SINCE=$now; STATE_DIRTY=1
             th_log "电池温度读取失败，安全起见回退系统默认温控"
         fi
     else
@@ -538,7 +652,7 @@ while :; do
             UNDER_HITS=0
             OVER_HITS=$((OVER_HITS + 1))
             if [ "$PROTECT" -eq 0 ] && [ "$OVER_HITS" -ge "$TH_PROTECT_HITS" ]; then
-                PROTECT_SINCE=$now
+                PROTECT_SINCE=$now; STATE_DIRTY=1
                 if [ "$TH_PROTECT_SOFT_FIRST" = "1" ] && [ "$raw_want" = "2" ]; then
                     PROTECT=1
                     th_log "过温轻降档: 电池 $(fmt_tenth "$bt")℃ SoC $((st / 1000))℃ 越线(${LIM_B}℃/${LIM_S}℃)，先恢复CPU限频"
@@ -549,7 +663,7 @@ while :; do
             elif [ "$PROTECT" -eq 1 ] \
                  && [ $((now - PROTECT_SINCE)) -ge "$TH_PROTECT_HOLD" ] \
                  && [ "$OVER_HITS" -ge $((TH_PROTECT_HITS * 2)) ]; then
-                PROTECT=2
+                PROTECT=2; STATE_DIRTY=1
                 th_log "轻降档后仍持续超温，完全回退系统默认温控"
             fi
         else
@@ -561,7 +675,7 @@ while :; do
                     if [ "$UNDER_HITS" -ge "$TH_RELEASE_HITS" ] \
                        && [ $((now - PROTECT_SINCE)) -ge "$TH_PROTECT_HOLD" ]; then
                         th_log "温度已回落: 电池 $(fmt_tenth "$bt")℃ SoC $((st / 1000))℃，恢复解放"
-                        PROTECT=0; UNDER_HITS=0
+                        PROTECT=0; UNDER_HITS=0; STATE_DIRTY=1
                     fi
                 else
                     UNDER_HITS=0
@@ -585,17 +699,25 @@ while :; do
     [ "$PROTECT" -eq 2 ] && note="(过温保护)"
     apply_level "$lvl" "$note"
 
-    # 处于工作档位时持续重申，防息屏/亮屏瞬间系统重置 shell-temp 或重启温控服务
+    # 工作态每 2 拍(4s)重申一次 shell-temp 与温控服务，降低冗余写入同时防系统重置
     case "$lvl" in
         1|2|3)
-            set_shell_temp "$FAKE_TEMP" >/dev/null 2>&1
-            stop_thermal_svcs
-            [ "$lvl" = "2" ] && set_cpufreq 1
+            if [ $((tick % 2)) -eq 0 ] || [ "$STATE_DIRTY" = "1" ]; then
+                set_shell_temp "$FAKE_TEMP" >/dev/null 2>&1
+                stop_thermal_svcs
+                [ "$lvl" = "2" ] && set_cpufreq 1
+            fi
             ;;
     esac
 
+    # Horae 周期巡检节流（工作态每 30s，空闲态每 60s）
     if [ "$TH_HORAE_ENABLE" = "1" ]; then
-        enforce_horae_off
+        _h_int=60
+        [ "$lvl" -gt 0 ] && _h_int=30
+        if [ $((now - LAST_HORAE_TS)) -ge "$_h_int" ] || [ "$STATE_DIRTY" = "1" ]; then
+            enforce_horae_off
+            LAST_HORAE_TS=$now
+        fi
         if [ "$cam_now" = "1" ] || [ "$PROTECT" -eq 2 ]; then
             HORAE_APPLIED="1"
         else
@@ -606,11 +728,16 @@ while :; do
             setprop "$TH_HORAE_PROP" 1 2>/dev/null || true
             setprop ctl.start "$TH_HORAE_SVC" 2>/dev/null || true
             HORAE_APPLIED=""
+            STATE_DIRTY=1
         fi
     fi
 
     ST_BATT="${bt:-0}"; ST_SOC="${st:-0}"
-    write_state
+
+    # 状态文件按需落盘：工作态每拍写，空闲态每 30s 或状态变更时写
+    if [ "$raw_want" -gt 0 ] || [ "$PROTECT" -ne 0 ] || [ "$STATE_DIRTY" = "1" ] || [ $((now - LAST_STATE_TS)) -ge 30 ]; then
+        write_state "$now"
+    fi
 
     if [ "$raw_want" -gt 0 ] || [ "$PROTECT" -ne 0 ] || [ "$cam_now" = "1" ]; then
         nap 2

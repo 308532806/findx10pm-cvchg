@@ -1,7 +1,7 @@
 id=cvchg
 name=恒压充电与温控整合版 (Find X10 Pro Max)
-version=v1.25.0-pmx110.1
-versionCode=92
+version=v1.25.1-pmx110.1
+versionCode=93
 author=308532806 (cvchg + ColorOS Thermal)
-description=适配 OPPO Find X10 Pro Max (PMX110 / MT6995 / ColorOS 17) 的一体化模块：1S 单电芯 UFCS/PPS 恒压快充 + 厂商充电热表松绑 + Horae 接管 + 游戏温控/CPU解频 + 相机保护与过温分级兜底
+description=适配 OPPO Find X10 Pro Max (PMX110 / MT6995 / ColorOS 17) 的一体化模块：1S 单电芯 UFCS/PPS 恒压快充 + 厂商热表松绑 + Horae 接管 + 超低功耗游戏温控解放（内置王者/QQ飞车）
 updateJson=
