@@ -1,0 +1,67 @@
+name: Upstream Auto Sync & KSU Release
+
+on:
+  schedule:
+    # 每天北京时间 10:00 (UTC 02:00) 自动检查上游 aapplle/op13-cvchg 是否有新版本
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      force_sync:
+        description: '强制重新同步当前上游标签'
+        required: false
+        default: '0'
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check & Merge Upstream
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE_SYNC: ${{ github.event.inputs.force_sync || '0' }}
+        run: python3 scripts/sync_upstream.py
+
+      - name: Commit, Push & Publish Release
+        if: steps.sync.outputs.UPDATED == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER="${{ steps.sync.outputs.NEW_VERSION }}"
+          ZIP_PATH="${{ steps.sync.outputs.ZIP_PATH }}"
+          ZIP_NAME="${{ steps.sync.outputs.ZIP_NAME }}"
+          UP_TAG="${{ steps.sync.outputs.UPSTREAM_TAG }}"
+
+          # 临时移走 zip，避免把二进制压缩包提交进 git 历史
+          mv "$ZIP_PATH" "/tmp/$ZIP_NAME"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore(sync): auto-sync upstream ${UP_TAG} -> ${VER}"
+          git push origin HEAD:main
+          git tag -f "$VER"
+          git push -f origin "$VER"
+
+          gh release create "$VER" "/tmp/$ZIP_NAME" \
+            --title "${VER} (自动同步上游 ${UP_TAG})" \
+            --notes "自动同步上游 \`aapplle/op13-cvchg\` **${UP_TAG}** 核心控充引擎，已通过全部语法与打包门禁，完整保留 Find X10 Pro Max (PMX110) 1S 适配、集成温控与原生 WebUI。\n\n完整更新日志请见仓库 \`CHANGELOG.md\`（KernelSU 更新界面已自动同步）。"
+
+      - name: Open Issue on Merge Conflict
+        if: steps.sync.outputs.CONFLICT == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          UP_TAG="${{ steps.sync.outputs.UPSTREAM_TAG }}"
+          gh issue create \
+            --title "[上游同步提醒] aapplle/op13-cvchg 发布 ${UP_TAG} 需人工合并" \
+            --body-file .sync_conflict.md
