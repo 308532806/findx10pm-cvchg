@@ -2001,8 +2001,8 @@
       mkLine(pwrs, 0, maxP, "var(--mx-primary)");
   }
 
-  var TAB_NAMES = ["overview", "thermal", "tuning", "diag"];
-  var TAB_ORDER = { overview: 0, thermal: 1, tuning: 2, diag: 3 };
+  var TAB_NAMES = ["overview", "control", "diag"];
+  var TAB_ORDER = { overview: 0, control: 1, diag: 2 };
   var curIdx = 0, baseX = 0, slideTimer = 0, slideListener = null;
 
   function clearSlideWait() {
@@ -2058,9 +2058,9 @@
       } else {
         afterSlide(function () { triggerLoadDiag(true); });
       }
-    } else if (tab === "thermal") {
+    } else if (tab === "control") {
       afterSlide(function () {
-        if (state.tab === "thermal") loadGames();
+        if (state.tab === "control" && state.ctrlSub === "thermal") loadGames();
       });
     } else if (tab === "diag") {
       afterSlide(function () {
@@ -2991,18 +2991,57 @@
   }
 
   function bindThermalEvents() {
-    onEl("ovThermalStrip", "click", function () { switchTab("thermal"); });
+    onEl("ovThermalStrip", "click", function () { switchCtrlSub("thermal"); switchTab("control"); });
 
-    var thSwIds = ["thEnableSw", "thGameBoostSw", "thChargeBoostSw", "thHoraeSw", "thSoftFirstSw", "thSocFilterSw", "thGameChgSw"];
-    for (var i = 0; i < thSwIds.length; i++) {
-      (function (id) {
-        onEl(id, "click", function () {
+    state.ctrlSub = "tuning";
+    function switchCtrlSub(sub) {
+      sub = sub === "thermal" ? "thermal" : "tuning";
+      state.ctrlSub = sub;
+      var segs = document.querySelectorAll("#ctrlSegBar .seg-btn");
+      for (var si = 0; si < segs.length; si++) {
+        var on = segs[si].getAttribute("data-sub") === sub;
+        segs[si].classList.toggle("active", on);
+        segs[si].setAttribute("aria-selected", on ? "true" : "false");
+      }
+      if ($("tab-tuning")) $("tab-tuning").hidden = (sub !== "tuning");
+      if ($("tab-thermal")) $("tab-thermal").hidden = (sub !== "thermal");
+      if (sub === "thermal") loadGames();
+    }
+    var segBtns = document.querySelectorAll("#ctrlSegBar .seg-btn");
+    for (var sb = 0; sb < segBtns.length; sb++) {
+      segBtns[sb].addEventListener("click", function () {
+        switchCtrlSub(this.getAttribute("data-sub"));
+      });
+    }
+
+    var thSwKeyMap = [
+      ["thEnableSw", "TH_ENABLE"],
+      ["thGameBoostSw", "TH_GAME_BOOST"],
+      ["thChargeBoostSw", "TH_CHARGE_BOOST"],
+      ["thHoraeSw", "TH_HORAE_ENABLE"],
+      ["thSoftFirstSw", "TH_PROTECT_SOFT_FIRST"],
+      ["thSocFilterSw", "TH_SOC_FILTER"],
+      ["thGameChgSw", "TH_GAME_WHILE_CHARGING"]
+    ];
+    for (var i = 0; i < thSwKeyMap.length; i++) {
+      (function (id, key) {
+        onEl(id, "click", async function () {
           var el = $(id);
           if (!el) return;
-          var cur = el.getAttribute("aria-checked") === "true";
-          setSwitch(id, !cur);
+          var nextOn = el.getAttribute("aria-checked") !== "true";
+          setSwitch(id, nextOn);
+          var res = await execAsync(sh("thermal_set_conf " + key + "=" + (nextOn ? "1" : "0")));
+          var kv = parseKV(res.out);
+          if (!isCmdOk(res, kv)) {
+            setSwitch(id, !nextOn);
+            toast(formatCmdError(res, kv, "切换失败"));
+            return;
+          }
+          if (state.lastStatus) state.lastStatus["TH_CFG_" + key.slice(3)] = nextOn ? "1" : "0";
+          toast(nextOn ? "已开启并生效" : "已关闭并生效");
+          setTimeout(function () { loadTelemetry(); }, 350);
         });
-      })(thSwIds[i]);
+      })(thSwKeyMap[i][0], thSwKeyMap[i][1]);
     }
 
     onEl("thSaveBtn", "click", function () { saveThermalConf(); });
@@ -3091,12 +3130,23 @@
     if ($("csvPollSel")) $("csvPollSel").value = String(CSV_POLL_MS);
   }
 
+  async function loadTelemetry() {
+    if (!state.lastStatus) return loadStatus(false);
+    var res = await execAsync(sh("telemetry"));
+    var kv = parseKV(res.out);
+    if (!isCmdOk(res, kv)) return false;
+    var merged = Object.assign({}, state.lastStatus, kv);
+    state.lastStatus = merged;
+    renderStatus(merged);
+    return true;
+  }
+
   function restartStatusTimer() {
     if (statusTimer) { clearInterval(statusTimer); statusTimer = 0; }
     statusTimer = setInterval(function () {
       if (document.hidden || statusBusy) return;
       statusBusy = true;
-      loadStatus(false).then(function () { statusBusy = false; }, function () { statusBusy = false; });
+      loadTelemetry().then(function () { statusBusy = false; }, function () { statusBusy = false; });
     }, POLL_MS);
   }
 

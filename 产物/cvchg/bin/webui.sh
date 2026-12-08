@@ -1274,8 +1274,165 @@ cmd_export() {
 
 sub=$1
 [ $# -gt 0 ] && shift
+
+cmd_telemetry() {
+    local SVC_PID=0 ZW_PID=0 CW_PID=0 TH_PID=0
+    local vbat_mv=0 ibat_ma=0 ui_soc=0 batt_soc=0 batt_temp=0 shell_temp=0 blog_ok=0
+    local online=0 chgtype=0 vbus_mv=0 _ibus=0 _fv=0 _fcc=0 _icl=0 _mmi=1 batt_rm=0 batt_fcc=0 batt_soh=0 _aid=""
+    local adp_pw=0 cpa_pw=0 dyn_cap=0 dyn_ceil="" pack_mw=0 ibat_abs=0
+    local th_t="" th_pred="" th_ith="" _th_rest=""
+    local st_loaded=0 st_phase="" st_engaged=0 st_cv_only=0 st_target_ma="" st_ceiling_ma="" st_thermal_pred="" st_timer_count="" st_drop_count=0 st_csv_file=""
+    local last_target=0 timer_count=0 ctl_phase="idle" ht_hold=0 plc_active=0 plc_status="" sk sv
+    local th_lvl=0 th_prot=0 th_stage="none" th_game="" th_batt=0 th_soc=0 th_hot="" th_socdn=0 th_socdrop="" th_horae="" th_gn=0 th_vm=0
+
+    find_module_pids "$MODDIR"
+    if read_battery_log; then
+        blog_ok=1
+        IFS='|' read -r vbat_mv ibat_ma ui_soc batt_soc batt_temp shell_temp online chgtype vbus_mv _ibus _fv _fcc _icl _mmi batt_rm batt_fcc batt_soh _aid <<EOF
+$_blog
+EOF
+    fi
+    read_num_val "$ADP"; adp_pw=$_rv
+    read_num_val "$CPA"; cpa_pw=$_rv
+    conf_parse_file "$CONF"
+    cap_for_proto "$chgtype" "$adp_pw" "$cpa_pw" "$CAP_MAX" "$PPS_CAP_MAX" || true
+    dyn_cap=${_proto_cap:-0}
+
+    if [ "$ZW_PID" != "0" ]; then
+        if [ -r "$STATEFILE" ]; then
+            st_loaded=1
+            while IFS='=' read -r sk sv || [ -n "$sk" ]; do
+                case "$sk" in
+                    PHASE)        st_phase=$sv ;;
+                    ENGAGED)      st_engaged=$sv ;;
+                    CV_ONLY)      st_cv_only=$sv ;;
+                    TARGET_MA)    st_target_ma=$sv ;;
+                    CEILING_MA)   st_ceiling_ma=$sv ;;
+                    THERMAL_PRED) st_thermal_pred=$sv ;;
+                    TIMER_COUNT)  st_timer_count=$sv ;;
+                    DROP_COUNT)   st_drop_count=$sv ;;
+                    CSV_FILE)     st_csv_file=${sv##*/} ;;
+                esac
+            done < "$STATEFILE"
+        fi
+        if [ -r "$THERMALFILE" ]; then
+            read -r th_t th_pred th_ith dyn_ceil _th_rest < "$THERMALFILE" 2>/dev/null || true
+            is_num "$dyn_ceil" || dyn_ceil=""
+            is_int "$th_pred" || th_pred=""
+        fi
+        if [ "$st_loaded" = "1" ]; then
+            [ -z "$dyn_ceil" ] && is_num "$st_ceiling_ma" && [ "$st_ceiling_ma" -gt 0 ] && dyn_ceil=$st_ceiling_ma
+            [ -z "$th_pred" ] && is_int "$st_thermal_pred" && { [ "$st_engaged" = "1" ] || [ "$st_thermal_pred" -ne 0 ]; } && th_pred=$st_thermal_pred
+            is_num "$st_target_ma" && last_target=$st_target_ma
+            is_num "$st_timer_count" && timer_count=$st_timer_count
+        fi
+    fi
+
+    ibat_abs=${ibat_ma#-}
+    is_num "$ibat_abs" || ibat_abs=0
+    is_num "$vbat_mv" || vbat_mv=0
+    if [ "${#vbat_mv}" -le 6 ] && [ "${#ibat_abs}" -le 6 ]; then
+        pack_mw=$(( CELL_SERIES * vbat_mv * ibat_abs / 1000 ))
+    else
+        pack_mw=0
+    fi
+
+    if [ "$blog_ok" = "1" ] && is_int "$batt_temp"; then
+        ht_hold_status "$batt_temp" && ht_hold=1
+    else
+        ht_hold_status && ht_hold=1
+    fi
+    plc_bypass_active && plc_active=1
+    plc_status=${_plc_status:-}
+
+    if [ "$SVC_PID" = "0" ] && [ "$ZW_PID" = "0" ]; then ctl_phase="stopped"
+    elif [ "$CW_PID" != "0" ] && [ "$ZW_PID" = "0" ]; then ctl_phase="waiting_plug"
+    elif [ "$ZW_PID" != "0" ]; then
+        case "$st_phase" in
+            failsafe|high_temp|bypass|drop_latched|cv_only|hard_red|emerg|bus_drop|terminated|unsupported|no_cap) ctl_phase=$st_phase ;;
+            done_full) ctl_phase="terminated" ;;
+            engaged)   [ "$st_cv_only" = "1" ] && ctl_phase="cv_only" || ctl_phase="engaged" ;;
+            *)
+                if [ "$ht_hold" = "1" ]; then ctl_phase="high_temp"
+                elif [ "$plc_active" = "1" ]; then ctl_phase="bypass"
+                else
+                    case "$chgtype" in
+                        8|15) [ "$dyn_cap" -gt 0 ] && ctl_phase="engaged" || ctl_phase="no_cap" ;;
+                        *) ctl_phase="unsupported" ;;
+                    esac
+                fi
+                ;;
+        esac
+    else
+        ctl_phase="boot_delay"
+    fi
+
+    if [ -r "$TH_STATEFILE" ] && [ "${TH_PID:-0}" != "0" ]; then
+        while IFS='=' read -r sk sv || [ -n "$sk" ]; do
+            case "$sk" in
+                LEVEL)   th_lvl=$sv ;;
+                PROTECT) th_prot=$sv ;;
+                STAGE)   th_stage=$sv ;;
+                GAME)    th_game=$sv ;;
+                BATT)    th_batt=$sv ;;
+                SOC)     th_soc=$sv ;;
+                HOTTEST) th_hot=$sv ;;
+                SOCDN)   th_socdn=$sv ;;
+                SOCDROP) th_socdrop=$sv ;;
+                HORAE)   th_horae=$sv ;;
+                GAMES_N) th_gn=$sv ;;
+            esac
+        done < "$TH_STATEFILE"
+    fi
+    [ -r "$LOGDIR/.vendor_mounts" ] && th_vm=$(wc -l < "$LOGDIR/.vendor_mounts" 2>/dev/null | tr -d ' ')
+
+    echo 'RESULT=ok'
+    echo "SVC_PID=$SVC_PID"
+    echo "ZW_PID=$ZW_PID"
+    echo "CW_PID=$CW_PID"
+    echo "TH_PID=${TH_PID:-0}"
+    echo "CTL_PHASE=$ctl_phase"
+    echo "HT_HOLD=$ht_hold"
+    echo "PLC_BYPASS=$plc_active"
+    echo "PLC_STATUS=${plc_status:-}"
+    echo "VBAT_MV=$vbat_mv"
+    echo "IBAT_MA=$ibat_ma"
+    echo "PACK_MW=$pack_mw"
+    echo "UI_SOC=$ui_soc"
+    echo "BATT_SOC=$batt_soc"
+    echo "BATT_TEMP=$batt_temp"
+    echo "SHELL_TEMP=$shell_temp"
+    echo "WIRED_ONLINE=$online"
+    echo "CHARGE_TYPE=$chgtype"
+    echo "VBUS_MV=$vbus_mv"
+    echo "BATT_RM=$batt_rm"
+    echo "BATT_FCC=$batt_fcc"
+    echo "BATT_SOH=$batt_soh"
+    echo "ADAPTER_POWER=$adp_pw"
+    echo "DYN_CAP=$dyn_cap"
+    echo "DYN_CEILING=$dyn_ceil"
+    echo "THERMAL_PRED=${th_pred:-}"
+    echo "LAST_TARGET_MA=${last_target:-0}"
+    echo "TIMER_COUNT=${timer_count:-0}"
+    echo "DROP_COUNT=${st_drop_count:-0}"
+    echo "ACTIVE_CSV=${st_csv_file:-}"
+    echo "TH_LEVEL=${th_lvl:-0}"
+    echo "TH_PROTECT=${th_prot:-0}"
+    echo "TH_STAGE=${th_stage:-none}"
+    echo "TH_GAME=${th_game:-}"
+    echo "TH_BATT=${th_batt:-0}"
+    echo "TH_SOC=${th_soc:-0}"
+    echo "TH_HOTTEST=${th_hot:-}"
+    echo "TH_SOCDN=${th_socdn:-0}"
+    echo "TH_SOCDROP=${th_socdrop:-}"
+    echo "TH_HORAE=${th_horae:-}"
+    echo "TH_GAMES_N=${th_gn:-0}"
+    echo "TH_VENDOR_MOUNTED=${th_vm:-0}"
+}
+
 case "$sub" in
     status)          cmd_status ;;
+    telemetry)       cmd_telemetry ;;
     nodes)           cmd_nodes ;;
     diag)            cmd_diag ;;
     set_conf)        cmd_set_conf "$@" ;;

@@ -947,7 +947,7 @@ html, body {
   bottom: calc(14px + var(--bottom-inset));
   transform: translate3d(-50%, 0, 0);
   will-change: transform;
-  width: min(360px, calc(100% - 28px));
+  width: min(312px, calc(100% - 36px));
   height: 58px;
   padding: 5px;
   border-radius: 999px;
@@ -955,7 +955,7 @@ html, body {
   border: 1px solid var(--mx-nav-border);
   box-shadow: var(--mx-shadow-float);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-auto-flow: column;
   z-index: 40;
 }
@@ -1852,4 +1852,101 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   padding: 4px 8px;
   font-size: 11px;
   white-space: nowrap;
+}
+
+/* ============================================================================
+   v1.26.0 3页聚拢分段控制器、紧凑闭环温控条与折叠子块样式
+   ============================================================================ */
+.compact-loop-card {
+  padding: 12px 15px;
+}
+.compact-loop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.compact-loop-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mx-text);
+}
+.compact-loop-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.cl-cell {
+  background: var(--mx-surface-2);
+  border: 1px solid var(--mx-border);
+  border-radius: 10px;
+  padding: 7px 6px;
+  text-align: center;
+}
+.cl-cell span {
+  display: block;
+  font-size: 10.5px;
+  color: var(--mx-text-sec);
+  margin-bottom: 2px;
+}
+.cl-cell b {
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--mx-text);
+}
+.cl-cell i {
+  font-style: normal;
+}
+
+/* 原生分段控制器 (充电控流 | 温控与游戏) */
+.seg-control {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: var(--mx-surface-2);
+  border: 1px solid var(--mx-border);
+}
+.seg-btn {
+  border: 0;
+  border-radius: 10px;
+  height: 36px;
+  background: transparent;
+  color: var(--mx-text-sec);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+.seg-btn.active {
+  background: var(--mx-surface);
+  color: var(--mx-text);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.ctrl-subpane[hidden] {
+  display: none !important;
+}
+
+.accordion-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.accordion-stack .sub-block {
+  padding-top: 12px;
+  border-top: 1px solid var(--mx-divider);
+}
+.accordion-stack .sub-block:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+.accordion-stack .sub-block .card-head {
+  margin-bottom: 10px;
+}
+.accordion-stack .sub-block .card-head h2 {
+  font-size: 14px;
 }

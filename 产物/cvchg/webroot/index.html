@@ -13,7 +13,7 @@
     body { margin: 0; height: 100%; overflow: hidden; }
   </style>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=55">
+  <link rel="stylesheet" href="style.css?v=56">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -59,7 +59,7 @@
 
     <!-- TAB 1: 总览控制 -->
     <div class="mx-swipe" id="mxSwipe">
-    <div class="mx-swipe__track" id="mxTrack" style="--mx-tab-count:4">
+    <div class="mx-swipe__track" id="mxTrack" style="--mx-tab-count:3">
 <main class="tab-panel active" id="tab-overview">
       <section class="miuix-card hero-card">
         <div class="hero-top">
@@ -131,31 +131,17 @@
         </div>
       </section>
 
-      <section class="miuix-card">
-        <div class="card-head">
-          <div>
-            <h2>智能温控（闭环）</h2>
-            <p id="curveSummary">临界阻尼速度型 PI + 稳态死区与 Anti-Windup，平滑稳在目标温度</p>
-          </div>
-          <span class="badge" id="curveCeilBadge">当前上限 —</span>
+      <section class="miuix-card compact-loop-card">
+        <div class="compact-loop-head">
+          <span class="compact-loop-title">闭环温控</span>
+          <span class="badge" id="curveCeilBadge">上限 —</span>
         </div>
-        <div class="tele-grid">
-          <div class="tele-item">
-            <span>电池温度</span>
-            <b class="tele-val"><span id="thermalTemp">—</span> <small>°C</small></b>
-          </div>
-          <div class="tele-item">
-            <span>目标温度</span>
-            <b class="tele-val"><span id="thermalTargetVal">—</span> <small>°C</small></b>
-          </div>
-          <div class="tele-item">
-            <span>预测温度</span>
-            <b class="tele-val"><span id="thermalPred">—</span> <small>°C</small></b>
-          </div>
-          <div class="tele-item">
-            <span>温控电流上限</span>
-            <b class="tele-val"><span id="thermalCeil">—</span> <small>mA</small></b>
-          </div>
+        <p id="curveSummary" hidden>PI 闭环温控</p>
+        <div class="compact-loop-row">
+          <div class="cl-cell"><span>电池</span><b><i id="thermalTemp">—</i>°C</b></div>
+          <div class="cl-cell"><span>目标</span><b><i id="thermalTargetVal">—</i>°C</b></div>
+          <div class="cl-cell"><span>预测</span><b><i id="thermalPred">—</i>°C</b></div>
+          <div class="cl-cell"><span>限流</span><b><i id="thermalCeil">—</i>mA</b></div>
         </div>
       </section>
 
@@ -232,185 +218,13 @@
     </main>
 
 
-    <!-- TAB 2: 温控与游戏 -->
-    <main class="tab-panel" id="tab-thermal">
-      <section class="miuix-card thermal-hero-card">
-        <div class="th-hero-top">
-          <div>
-            <span class="hero-kicker">动态温控与游戏解放</span>
-            <div class="th-hero-title-row">
-              <h2 class="th-hero-mode" id="thModeText">系统默认温控</h2>
-              <span class="badge" id="thStageBadge">正常</span>
-            </div>
-            <p class="th-hero-sub" id="thSubText">Horae 接管与厂商热表协同运行中</p>
-          </div>
-          <div class="th-temp-badge" id="thTempOrb">
-            <b id="thBattVal">—</b>
-            <small>电池 °C</small>
-          </div>
-        </div>
-        <div class="tele-grid">
-          <div class="tele-item">
-            <span>SoC 最热核心</span>
-            <b class="tele-val"><span id="thSocHotVal">—</span></b>
-          </div>
-          <div class="tele-item">
-            <span>Horae 限流</span>
-            <b class="tele-val"><span id="thHoraeVal">—</span></b>
-          </div>
-          <div class="tele-item">
-            <span>厂商热表挂载</span>
-            <b class="tele-val"><span id="thMountVal">—</span> <small>个</small></b>
-          </div>
-          <div class="tele-item">
-            <span>游戏名单 / 节点</span>
-            <b class="tele-val"><span id="thGamesCountVal">—</span></b>
-          </div>
-        </div>
-        <div class="th-drop-banner" id="thDropBanner" hidden></div>
-      </section>
-
-      <section class="miuix-card list-card">
-        <div class="card-head">
-          <div>
-            <h2>温控核心开关</h2>
-            <p>修改后点击下方「保存温控配置」立即生效（2~5 秒热重载，绝不干扰 UFCS/PPS 控充投票）</p>
-          </div>
-        </div>
-
-        <div class="miuix-row">
-          <div class="row-text">
-            <b>启用温控与游戏守护 (TH_ENABLE)</b>
-            <span>总开关：关闭后立即退出守护并恢复系统原生温控与 Horae</span>
-          </div>
-          <button class="miuix-switch on" id="thEnableSw" type="button" role="switch" aria-checked="true"><span></span></button>
-        </div>
-
-        <div class="miuix-row">
-          <div class="row-text">
-            <b>游戏高性能解放 (TH_GAME_BOOST)</b>
-            <span>检测到名单内游戏前台亮屏时，停温控服务并解除 game_opt CPU 限频</span>
-          </div>
-          <button class="miuix-switch on" id="thGameBoostSw" type="button" role="switch" aria-checked="true"><span></span></button>
-        </div>
-
-        <div class="miuix-row">
-          <div class="row-text">
-            <b>充电温控协同 (TH_CHARGE_BOOST)</b>
-            <span>插电时保持停温控服务与壳温伪装，防止系统温控与 UFCS 恒压环打架</span>
-          </div>
-          <button class="miuix-switch on" id="thChargeBoostSw" type="button" role="switch" aria-checked="true"><span></span></button>
-        </div>
-
-        <div class="miuix-row">
-          <div class="row-text">
-            <b>Horae 限流接管与相机保护 (TH_HORAE_ENABLE)</b>
-            <span>常驻禁用 Horae 防 cool_down 锁死，打开相机时自动回退系统温控防过热掉帧</span>
-          </div>
-          <button class="miuix-switch on" id="thHoraeSw" type="button" role="switch" aria-checked="true"><span></span></button>
-        </div>
-
-        <div class="miuix-row">
-          <div class="row-text">
-            <b>过温先轻降档 (TH_PROTECT_SOFT_FIRST)</b>
-            <span>游戏超温时先仅恢复 CPU 限频降温，持续超线才完全回退系统温控</span>
-          </div>
-          <button class="miuix-switch on" id="thSoftFirstSw" type="button" role="switch" aria-checked="true"><span></span></button>
-        </div>
-
-        <div class="miuix-row">
-          <div class="row-text">
-            <b>恒定假温区自动过滤 (TH_SOC_FILTER)</b>
-            <span>自动跳过 cpu-hw-trip 等 95°C 硬件阈值节点，杜绝误触发过温保护</span>
-          </div>
-          <button class="miuix-switch on" id="thSocFilterSw" type="button" role="switch" aria-checked="true"><span></span></button>
-        </div>
-
-        <div class="miuix-row">
-          <div class="row-text">
-            <b>边充边玩允许游戏解限 (TH_GAME_WHILE_CHARGING)</b>
-            <span>默认关闭（推荐不边充边玩保持关闭，避免充电与游戏热量叠加）</span>
-          </div>
-          <button class="miuix-switch" id="thGameChgSw" type="button" role="switch" aria-checked="false"><span></span></button>
-        </div>
-      </section>
-
-      <section class="miuix-card">
-        <div class="card-head">
-          <div>
-            <h2>过温保护阈值</h2>
-            <p>充电电池上限默认 48°C（为 cvchg 45°C 闭环留足余量，并守在 50°C 硬退回线之前）</p>
-          </div>
-        </div>
-        <div class="form-grid">
-          <label class="field">
-            <span>游戏电池上限 (°C, 35–55)</span>
-            <input id="inThBattGame" type="number" step="1" min="35" max="55">
-          </label>
-          <label class="field">
-            <span>游戏 SoC 上限 (°C, 70–105)</span>
-            <input id="inThSocGame" type="number" step="1" min="70" max="105">
-          </label>
-          <label class="field">
-            <span>充电电池上限 (°C, 35–55)</span>
-            <input id="inThBattChg" type="number" step="1" min="35" max="55">
-          </label>
-          <label class="field">
-            <span>充电 SoC 上限 (°C, 70–105)</span>
-            <input id="inThSocChg" type="number" step="1" min="70" max="105">
-          </label>
-          <label class="field">
-            <span>电池回差 (°C, 1–20)</span>
-            <input id="inThBattHyst" type="number" step="1" min="1" max="20">
-          </label>
-          <label class="field">
-            <span>过温保持时间 (s, 0–600)</span>
-            <input id="inThHold" type="number" step="5" min="0" max="600">
-          </label>
-        </div>
-        <div class="th-actions-row">
-          <button class="miuix-btn neutral small" id="thResetBtn" type="button">恢复温控默认</button>
-          <button class="miuix-btn primary small" id="thSaveBtn" type="button">保存温控配置</button>
-        </div>
-      </section>
-
-      <section class="miuix-card">
-        <div class="card-head">
-          <div>
-            <h2>游戏加速名单</h2>
-            <p>名单内游戏进入前台亮屏时自动触发游戏高性能温控解放</p>
-          </div>
-          <button class="text-btn" id="scanGamesBtn" type="button">已安装应用</button>
-        </div>
-
-        <div class="game-chips" id="gameChips">
-          <div class="empty-tip">暂无游戏包名，点击下方快捷添加</div>
-        </div>
-
-        <div class="game-add-row">
-          <input id="inGamePkg" type="text" placeholder="输入包名，如 com.tencent.tmgp.sgame" autocomplete="off">
-          <button class="miuix-btn tinted small" id="addGameBtn" type="button">添加</button>
-        </div>
-
-        <div class="preset-wrap">
-          <span class="preset-title">常用游戏一键添加</span>
-          <div class="preset-chips" id="gamePresets">
-            <button type="button" class="chip-btn" data-pkg="com.tencent.tmgp.speedmobile">+ QQ飞车</button>
-            <button type="button" class="chip-btn" data-pkg="com.tencent.tmgp.sgame">+ 王者荣耀</button>
-            <button type="button" class="chip-btn" data-pkg="com.miHoYo.Yuanshen">+ 原神</button>
-            <button type="button" class="chip-btn" data-pkg="com.miHoYo.hkrpg">+ 星穹铁道</button>
-            <button type="button" class="chip-btn" data-pkg="com.miHoYo.Nap">+ 绝区零</button>
-            <button type="button" class="chip-btn" data-pkg="com.kurogame.mingchao">+ 鸣潮</button>
-            <button type="button" class="chip-btn" data-pkg="com.tencent.tmgp.pubgmhd">+ 和平精英</button>
-            <button type="button" class="chip-btn" data-pkg="com.tencent.tmgp.dfm">+ 三角洲行动</button>
-            <button type="button" class="chip-btn" data-pkg="com.tencent.jkchess">+ 金铲铲</button>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <!-- TAB 3: 充电调参 -->
-    <main class="tab-panel" id="tab-tuning">
+    <!-- TAB 2: 综合控制（充电控流 / 温控与游戏 分段切换） -->
+    <main class="tab-panel" id="tab-control">
+      <div class="seg-control" id="ctrlSegBar" role="tablist" aria-label="控制分类">
+        <button type="button" class="seg-btn active" data-sub="tuning" role="tab" aria-selected="true">充电控流</button>
+        <button type="button" class="seg-btn" data-sub="thermal" role="tab" aria-selected="false">温控与游戏</button>
+      </div>
+      <div class="ctrl-subpane active" id="tab-tuning">
 
       <section class="miuix-card list-card">
         <div class="card-head">
@@ -484,6 +298,46 @@
       <section class="miuix-card">
         <div class="card-head">
           <div>
+            <h2>电流封顶、CV_ONLY 与重接管</h2>
+            <p>PMX110 支持 80W 有线 / 80W UFCS / 44W 三方 UFCS / 55W PPS；默认 CAP_MAX=7300 mA（80W）、PPS_CAP_MAX=5000 mA（55W）</p>
+          </div>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>全局封顶 CAP_MAX (mA, 500–13700)</span>
+            <input id="inCapMax" type="number" step="100" min="500" max="13700">
+          </label>
+          <label class="field">
+            <span>PPS 电流封顶 PPS_CAP_MAX (mA)</span>
+            <input id="inPpsCapMax" type="number" step="100" min="500" max="5000">
+          </label>
+          <label class="field">
+            <span>CV_ONLY SOC 门限 (%)</span>
+            <input id="inSocCv" type="number" step="1" min="0" max="100">
+          </label>
+          <label class="field">
+            <span>CV_ONLY 电压门限 (mV)</span>
+            <input id="inVbatCv" type="number" step="5" min="4000" max="4600">
+          </label>
+          <label class="field">
+            <span>重接管次数 MAX_REENGAGE (0–10)</span>
+            <input id="inMaxReengage" type="number" step="1" min="0" max="10">
+          </label>
+        </div>
+      </section>
+
+      <details class="miuix-card collapsible">
+        <summary class="card-head accordion-head">
+          <div>
+            <h2>辅助策略与高温滞回</h2>
+            <p>壳温注入、旁路强制 Buck 0W、50°C 高温退回原厂阈值（默认无需调整）</p>
+          </div>
+          <span class="accordion-chev" aria-hidden="true">▾</span>
+        </summary>
+        <div class="accordion-stack">
+      <div class="sub-block">
+        <div class="card-head">
+          <div>
             <h2>壳温注入</h2>
             <p>仅向 shell_back 热区写 emul_temp，避免高目标温时壳温高出电芯撞破 50°C WARM 掉 5V；不影响电芯/CPU 热保护，高温/拔线/退出自动写 0 还原</p>
           </div>
@@ -504,9 +358,9 @@
             <input id="inShellInjectVal" type="number" step="0.5" min="35" max="45">
           </label>
         </div>
-      </section>
+      </div>
 
-      <section class="miuix-card">
+      <div class="sub-block">
         <div class="card-head">
           <div>
             <h2>系统旁路供电增强</h2>
@@ -523,9 +377,9 @@
           </div>
           <button class="miuix-switch" id="bypassBuckSwitch" type="button" role="switch" aria-checked="false"><span></span></button>
         </div>
-      </section>
+      </div>
 
-      <section class="miuix-card">
+      <div class="sub-block">
         <div class="card-head">
           <div>
             <h2>高温退回原厂 (滞回保护)</h2>
@@ -542,15 +396,19 @@
             <input id="inEngageResumeTemp" type="number" step="0.1" min="30" max="49.9">
           </label>
         </div>
-      </section>
-
-      <section class="miuix-card">
-        <div class="card-head">
-          <div>
-            <h2>内核钩子开关</h2>
-            <p>开关绑定配置意图，由控制器仅在接管期热同步启用；未插电/高温/释放时内核自动清零</p>
-          </div>
+      </div>
         </div>
+      </details>
+
+      <details class="miuix-card collapsible">
+        <summary class="card-head accordion-head">
+          <div>
+            <h2>内核钩子开关（可选）</h2>
+            <p>MT6995 纯用户态默认无需启用；仅在手动加载适配 cvchg.ko 后生效</p>
+          </div>
+          <span class="accordion-chev" aria-hidden="true">▾</span>
+        </summary>
+        <div class="accordion-body">
         <div class="miuix-row compact">
           <div class="row-text">
             <div class="row-title-line">
@@ -587,46 +445,20 @@
           </div>
           <button class="text-btn" id="ladderResetBtn" type="button">重置</button>
         </div>
-      </section>
+        </div>
+      </details>
 
-      <section class="miuix-card">
-        <div class="card-head">
-          <div>
-            <h2>电流封顶、CV_ONLY 与重接管</h2>
-            <p>PMX110 支持 80W 有线 / 80W UFCS / 44W 三方 UFCS / 55W PPS；默认 CAP_MAX=7300 mA（80W）、PPS_CAP_MAX=5000 mA（55W）</p>
-          </div>
-        </div>
-        <div class="form-grid">
-          <label class="field">
-            <span>全局封顶 CAP_MAX (mA, 500–13700)</span>
-            <input id="inCapMax" type="number" step="100" min="500" max="13700">
-          </label>
-          <label class="field">
-            <span>PPS 电流封顶 PPS_CAP_MAX (mA)</span>
-            <input id="inPpsCapMax" type="number" step="100" min="500" max="5000">
-          </label>
-          <label class="field">
-            <span>CV_ONLY SOC 门限 (%)</span>
-            <input id="inSocCv" type="number" step="1" min="0" max="100">
-          </label>
-          <label class="field">
-            <span>CV_ONLY 电压门限 (mV)</span>
-            <input id="inVbatCv" type="number" step="5" min="4000" max="4600">
-          </label>
-          <label class="field">
-            <span>重接管次数 MAX_REENGAGE (0–10)</span>
-            <input id="inMaxReengage" type="number" step="1" min="0" max="10">
-          </label>
-        </div>
-      </section>
 
-      <section class="miuix-card">
-        <div class="card-head">
+
+      <details class="miuix-card collapsible">
+        <summary class="card-head accordion-head">
           <div>
-            <h2>Timer Reset 按需复位参数</h2>
-            <p>仅 UFCS 在高流非温控态检测到适配器降档时按需触发（不对 PPS 触发，含重协商宽限防误判）</p>
+            <h2>Timer Reset 细项参数</h2>
+            <p>仅 UFCS 高流降档时按需触发，默认参数已适配 PMX110</p>
           </div>
-        </div>
+          <span class="accordion-chev" aria-hidden="true">▾</span>
+        </summary>
+        <div class="accordion-body">
         <div class="form-grid">
           <label class="field">
             <span>冷却间隔 (s, 30–3600)</span>
@@ -649,7 +481,8 @@
             <input id="inTrMargin" type="number" step="5" min="0" max="200">
           </label>
         </div>
-      </section>
+        </div>
+      </details>
 
       <details class="miuix-card collapsible">
         <summary class="card-head accordion-head">
@@ -771,6 +604,182 @@
         </div>
       </section>
 
+      </div>
+      <div class="ctrl-subpane" id="tab-thermal" hidden>
+      <section class="miuix-card thermal-hero-card">
+        <div class="th-hero-top">
+          <div>
+            <span class="hero-kicker">动态温控与游戏解放</span>
+            <div class="th-hero-title-row">
+              <h2 class="th-hero-mode" id="thModeText">系统默认温控</h2>
+              <span class="badge" id="thStageBadge">正常</span>
+            </div>
+            <p class="th-hero-sub" id="thSubText">Horae 接管与厂商热表协同运行中</p>
+          </div>
+          <div class="th-temp-badge" id="thTempOrb">
+            <b id="thBattVal">—</b>
+            <small>电池 °C</small>
+          </div>
+        </div>
+        <div class="tele-grid">
+          <div class="tele-item">
+            <span>SoC 最热核心</span>
+            <b class="tele-val"><span id="thSocHotVal">—</span></b>
+          </div>
+          <div class="tele-item">
+            <span>Horae 限流</span>
+            <b class="tele-val"><span id="thHoraeVal">—</span></b>
+          </div>
+          <div class="tele-item">
+            <span>厂商热表挂载</span>
+            <b class="tele-val"><span id="thMountVal">—</span> <small>个</small></b>
+          </div>
+          <div class="tele-item">
+            <span>游戏名单 / 节点</span>
+            <b class="tele-val"><span id="thGamesCountVal">—</span></b>
+          </div>
+        </div>
+        <div class="th-drop-banner" id="thDropBanner" hidden></div>
+      </section>
+
+      <section class="miuix-card list-card">
+        <div class="card-head">
+          <div>
+            <h2>温控核心开关</h2>
+            <p>开关即拨即生效（自动落盘并热重载，绝不干扰 UFCS/PPS 控充投票）</p>
+          </div>
+        </div>
+
+        <div class="miuix-row">
+          <div class="row-text">
+            <b>启用温控与游戏守护 (TH_ENABLE)</b>
+            <span>总开关：关闭后立即退出守护并恢复系统原生温控与 Horae</span>
+          </div>
+          <button class="miuix-switch on" id="thEnableSw" type="button" role="switch" aria-checked="true"><span></span></button>
+        </div>
+
+        <div class="miuix-row">
+          <div class="row-text">
+            <b>游戏高性能解放 (TH_GAME_BOOST)</b>
+            <span>检测到名单内游戏前台亮屏时，停温控服务并解除 game_opt CPU 限频</span>
+          </div>
+          <button class="miuix-switch on" id="thGameBoostSw" type="button" role="switch" aria-checked="true"><span></span></button>
+        </div>
+
+        <div class="miuix-row">
+          <div class="row-text">
+            <b>充电温控协同 (TH_CHARGE_BOOST)</b>
+            <span>插电时保持停温控服务与壳温伪装，防止系统温控与 UFCS 恒压环打架</span>
+          </div>
+          <button class="miuix-switch on" id="thChargeBoostSw" type="button" role="switch" aria-checked="true"><span></span></button>
+        </div>
+
+        <div class="miuix-row">
+          <div class="row-text">
+            <b>Horae 限流接管与相机保护 (TH_HORAE_ENABLE)</b>
+            <span>常驻禁用 Horae 防 cool_down 锁死，打开相机时自动回退系统温控防过热掉帧</span>
+          </div>
+          <button class="miuix-switch on" id="thHoraeSw" type="button" role="switch" aria-checked="true"><span></span></button>
+        </div>
+
+        <div class="miuix-row">
+          <div class="row-text">
+            <b>过温先轻降档 (TH_PROTECT_SOFT_FIRST)</b>
+            <span>游戏超温时先仅恢复 CPU 限频降温，持续超线才完全回退系统温控</span>
+          </div>
+          <button class="miuix-switch on" id="thSoftFirstSw" type="button" role="switch" aria-checked="true"><span></span></button>
+        </div>
+
+        <div class="miuix-row">
+          <div class="row-text">
+            <b>恒定假温区自动过滤 (TH_SOC_FILTER)</b>
+            <span>自动跳过 cpu-hw-trip 等 95°C 硬件阈值节点，杜绝误触发过温保护</span>
+          </div>
+          <button class="miuix-switch on" id="thSocFilterSw" type="button" role="switch" aria-checked="true"><span></span></button>
+        </div>
+
+        <div class="miuix-row">
+          <div class="row-text">
+            <b>边充边玩允许游戏解限 (TH_GAME_WHILE_CHARGING)</b>
+            <span>默认关闭（推荐不边充边玩保持关闭，避免充电与游戏热量叠加）</span>
+          </div>
+          <button class="miuix-switch" id="thGameChgSw" type="button" role="switch" aria-checked="false"><span></span></button>
+        </div>
+      </section>
+
+      <section class="miuix-card">
+        <div class="card-head">
+          <div>
+            <h2>过温保护阈值</h2>
+            <p>充电电池上限默认 48°C（为 cvchg 45°C 闭环留足余量，并守在 50°C 硬退回线之前）</p>
+          </div>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>游戏电池上限 (°C, 35–55)</span>
+            <input id="inThBattGame" type="number" step="1" min="35" max="55">
+          </label>
+          <label class="field">
+            <span>游戏 SoC 上限 (°C, 70–105)</span>
+            <input id="inThSocGame" type="number" step="1" min="70" max="105">
+          </label>
+          <label class="field">
+            <span>充电电池上限 (°C, 35–55)</span>
+            <input id="inThBattChg" type="number" step="1" min="35" max="55">
+          </label>
+          <label class="field">
+            <span>充电 SoC 上限 (°C, 70–105)</span>
+            <input id="inThSocChg" type="number" step="1" min="70" max="105">
+          </label>
+          <label class="field">
+            <span>电池回差 (°C, 1–20)</span>
+            <input id="inThBattHyst" type="number" step="1" min="1" max="20">
+          </label>
+          <label class="field">
+            <span>过温保持时间 (s, 0–600)</span>
+            <input id="inThHold" type="number" step="5" min="0" max="600">
+          </label>
+        </div>
+        <div class="th-actions-row">
+          <button class="miuix-btn neutral small" id="thResetBtn" type="button">恢复温控默认</button>
+          <button class="miuix-btn primary small" id="thSaveBtn" type="button">保存过温阈值</button>
+        </div>
+      </section>
+
+      <section class="miuix-card">
+        <div class="card-head">
+          <div>
+            <h2>游戏加速名单</h2>
+            <p>名单内游戏进入前台亮屏时自动触发游戏高性能温控解放</p>
+          </div>
+          <button class="text-btn" id="scanGamesBtn" type="button">已安装应用</button>
+        </div>
+
+        <div class="game-chips" id="gameChips">
+          <div class="empty-tip">暂无游戏包名，点击下方快捷添加</div>
+        </div>
+
+        <div class="game-add-row">
+          <input id="inGamePkg" type="text" placeholder="输入包名，如 com.tencent.tmgp.sgame" autocomplete="off">
+          <button class="miuix-btn tinted small" id="addGameBtn" type="button">添加</button>
+        </div>
+
+        <div class="preset-wrap">
+          <span class="preset-title">常用游戏一键添加</span>
+          <div class="preset-chips" id="gamePresets">
+            <button type="button" class="chip-btn" data-pkg="com.tencent.tmgp.speedmobile">+ QQ飞车</button>
+            <button type="button" class="chip-btn" data-pkg="com.tencent.tmgp.sgame">+ 王者荣耀</button>
+            <button type="button" class="chip-btn" data-pkg="com.miHoYo.Yuanshen">+ 原神</button>
+            <button type="button" class="chip-btn" data-pkg="com.miHoYo.hkrpg">+ 星穹铁道</button>
+            <button type="button" class="chip-btn" data-pkg="com.miHoYo.Nap">+ 绝区零</button>
+            <button type="button" class="chip-btn" data-pkg="com.kurogame.mingchao">+ 鸣潮</button>
+            <button type="button" class="chip-btn" data-pkg="com.tencent.tmgp.pubgmhd">+ 和平精英</button>
+            <button type="button" class="chip-btn" data-pkg="com.tencent.tmgp.dfm">+ 三角洲行动</button>
+            <button type="button" class="chip-btn" data-pkg="com.tencent.jkchess">+ 金铲铲</button>
+          </div>
+        </div>
+      </section>
+      </div>
     </main>
 
     <!-- TAB 3: 节点与日志 -->
@@ -853,13 +862,7 @@
       </svg>
       <span>总览</span>
     </button>
-    <button type="button" class="nav-item" data-tab="thermal">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
-      </svg>
-      <span>温控</span>
-    </button>
-    <button type="button" class="nav-item" data-tab="tuning">
+    <button type="button" class="nav-item" data-tab="control">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <line x1="4" y1="21" x2="4" y2="14"></line>
         <line x1="4" y1="10" x2="4" y2="3"></line>
@@ -871,7 +874,7 @@
         <line x1="9" y1="8" x2="15" y2="8"></line>
         <line x1="17" y1="16" x2="23" y2="16"></line>
       </svg>
-      <span>充电</span>
+      <span>控制</span>
     </button>
     <button type="button" class="nav-item" data-tab="diag">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -973,6 +976,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=55"></script>
+  <script src="app.js?v=56"></script>
 </body>
 </html>

@@ -250,7 +250,8 @@ if [ "$(cat "$LOCKD/pid" 2>/dev/null)" != "$$" ]; then
 fi
 csv() { echo "$*" >> "$LOGCSV"; }
 
-# 关段自动压缩：把已关闭的历史会话压成 .gz；绝不压当前正在写的文件
+# 关段自动压缩：把已关闭的历史会话压成 .gz；绝不压当前正在写的文件，并滚动保留最近 50 份归档
+CSV_KEEP_MAX=50
 if command -v gzip >/dev/null 2>&1; then
     for _old in "$LOG_DIR"/cvchg-run-*.csv; do
         [ -f "$_old" ] || continue
@@ -258,6 +259,12 @@ if command -v gzip >/dev/null 2>&1; then
         gzip -9 "$_old" 2>/dev/null || true
     done
 fi
+_gz_idx=0
+for _gz in $(ls -1t "$LOG_DIR"/cvchg-run-*.csv.gz 2>/dev/null); do
+    [ -f "$_gz" ] || continue
+    _gz_idx=$((_gz_idx + 1))
+    [ "$_gz_idx" -gt "$CSV_KEEP_MAX" ] && rm -f "$_gz" 2>/dev/null
+done
 
 write_thermal_file() {
     local line tmp="$MODDIR/logs/.thermal.tmp.$$"
@@ -1361,7 +1368,8 @@ if ! check_nodes; then
     log "NODE_CHECK failed -> exit"
     exit 1
 fi
-log "cvchg v1.24.5-pmx110.1 start DRY_RUN=$DRY_RUN cells=${CELL_SERIES}S curr_ref=$CURR_REF thermal_tgt=$THERMAL_TARGET floor=$DERATE_FLOOR_MA setpoint=$SETPOINT pps_sp=$PPS_SETPOINT fv=$FV_TARGET red=$HARD_RED failsafe=$FAILSAFE hold=$FAILSAFE_HOLD_TICKS max_temp=$ENGAGE_MAX_TEMP resume_temp=$ENGAGE_RESUME_TEMP cv_soc=$SOC_CV_ONLY cv_vbat=$VBAT_CV_ONLY ufcs=$UFCS_ENABLE vooc=$VOOC_ENABLE pps=$PPS_ENABLE bypass_buck=$BYPASS_FORCE_BUCK ladder=$LADDER_HOOK_ENABLE/+${LADDER_MV_MARGIN}mv full_hook=$FULL_HOOK_ENABLE cap_max=$CAP_MAX pps_cap=$PPS_CAP_MAX div=$VOTABLE_DIV"
+_MOD_VER=$(awk -F= '$1=="version"{print $2; exit}' "$MODDIR/module.prop" 2>/dev/null | tr -d '\r ')
+log "cvchg ${_MOD_VER:-v1.26.0-pmx110.1} start DRY_RUN=$DRY_RUN cells=${CELL_SERIES}S curr_ref=$CURR_REF thermal_tgt=$THERMAL_TARGET floor=$DERATE_FLOOR_MA setpoint=$SETPOINT pps_sp=$PPS_SETPOINT fv=$FV_TARGET red=$HARD_RED failsafe=$FAILSAFE hold=$FAILSAFE_HOLD_TICKS max_temp=$ENGAGE_MAX_TEMP resume_temp=$ENGAGE_RESUME_TEMP cv_soc=$SOC_CV_ONLY cv_vbat=$VBAT_CV_ONLY ufcs=$UFCS_ENABLE vooc=$VOOC_ENABLE pps=$PPS_ENABLE bypass_buck=$BYPASS_FORCE_BUCK ladder=$LADDER_HOOK_ENABLE/+${LADDER_MV_MARGIN}mv full_hook=$FULL_HOOK_ENABLE cap_max=$CAP_MAX pps_cap=$PPS_CAP_MAX div=$VOTABLE_DIV"
 echo "epoch,soc,vbat_mv,ibat_ma,temp01,vbus_mv,chgtype,target_ma,note" > "$LOGCSV"
 csv "$(date +%s.%N),init,,,,,,,,start"
 _init_temp=""
