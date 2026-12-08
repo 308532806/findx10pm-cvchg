@@ -9,6 +9,10 @@
 # ============================================================================
 command -v ui_print >/dev/null 2>&1 || ui_print() { echo "$@"; }
 
+if [ -z "$MODPATH" ]; then
+    case "$0" in */*) _pvdir=${0%/*} ;; *) _pvdir=. ;; esac
+    MODPATH=$(cd "$_pvdir/.." 2>/dev/null && pwd)
+fi
 [ -n "$MODPATH" ] || exit 0
 HOR_PRISTINE="$MODPATH/vendor_pristine"
 PATCH_DIRS="/odm /my_product /my_stock /my_heytap /vendor /system/vendor /product /system"

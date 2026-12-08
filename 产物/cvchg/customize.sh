@@ -94,7 +94,7 @@ fi
 # 安装期安全改写厂商充电热表与高温门限配置（原厂备份保存在 $MODPATH/vendor_pristine）
 if [ -f "$MODPATH/bin/patch_vendor.sh" ]; then
     ui_print "- 正在改写厂商充电热表与高温保护配置..."
-    sh "$MODPATH/bin/patch_vendor.sh"
+    MODPATH="$MODPATH" sh "$MODPATH/bin/patch_vendor.sh"
 fi
 
 set_perm_recursive "$MODPATH/bin" 0 0 0755 0755

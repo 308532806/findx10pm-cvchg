@@ -601,9 +601,7 @@
     }
     var fastProtoOn = d.CFG_UFCS_ENABLE === "1" || d.CFG_PPS_ENABLE === "1";
     if (!isHt && fastProtoOn) {
-      if (d.HOOK_LOADED !== "1") {
-        addNotice("info", "当前为用户态控充模式（未加载 cvchg.ko）：UFCS/PPS 恒压与闭环温控正常运行；可选内核钩子未启用，PPS 目标自动钳位 ≤4490mV。");
-      } else if (d.CFG_FULL_HOOK_ENABLE !== "1") {
+      if (d.HOOK_LOADED === "1" && d.CFG_FULL_HOOK_ENABLE !== "1") {
         addNotice("warn", "满充票拦截未开启（FULL_HOOK_ENABLE=0），PPS/UFCS 可能在 4500mV 附近误判满充而掉回 5V。");
       }
     }
@@ -2794,8 +2792,13 @@
 
     // 总览页温控快览条同步
     if ($("ovThDot")) $("ovThDot").className = dotCls;
-    if ($("ovThState")) $("ovThState").textContent = "温控：" + modeText;
-    if ($("ovThMeta")) $("ovThMeta").textContent = "SoC " + hot + " · 热表 " + vm;
+    var shortModeMap = { "0": "系统默认", "1": "充电协同", "2": "游戏解限", "3": "过温降档" };
+    var shortMode = thPid > 0 ? (shortModeMap[lvl] || "系统默认") : (d.TH_CFG_ENABLE === "0" ? "已关闭" : "待启动");
+    var hotShort = hot;
+    var mHot = String(hot).match(/(\d+\s*℃)/);
+    if (mHot) hotShort = mHot[1].replace(/\s+/g, "");
+    if ($("ovThState")) $("ovThState").textContent = "温控 · " + shortMode;
+    if ($("ovThMeta")) $("ovThMeta").textContent = "SoC " + hotShort + " · 热表 " + vm;
 
     // 同步温控配置表单（用户正在编辑 #tab-thermal 输入框时不覆盖）
     var activeEl = document.activeElement;
