@@ -29,6 +29,8 @@ CAMERA_LIST="$MODDIR/camera_list.conf"
 STOPPED_FILE="$LOGDIR/.thermald_stopped_svcs"
 LOCKD="$LOGDIR/.thermald.lock"
 STATE_FILE="$LOGDIR/.thermald_state"
+USAGE_FILE="$LOGDIR/.usage_stats"
+BATT_CAP="/sys/class/power_supply/battery/capacity"
 
 BATT_STATUS="/sys/class/power_supply/battery/status"
 BATT_TEMP="/sys/class/power_supply/battery/temp"
@@ -458,6 +460,125 @@ file_sig() {
     stat -c '%Y.%s' "$CONF" "$GAME_CONFIG" "$CAMERA_LIST" 2>/dev/null
 }
 
+# ---- 0-fork 双口径离电使用时间与亮屏时间(SOT)统计 ----
+U_UNPLUG_TS=0; U_UNPLUG_SOT=0; U_UNPLUG_SOC=0
+U_FULL_TS=0; U_FULL_SOT=0; U_FULL_CHG_SEC=0; U_FULL_SOC=0
+U_SEEN_FULL=0; U_PREV_PLUG=-1; U_PREV_SCR=0; U_PREV_TS=0; U_LAST_SAVE_TS=0
+
+read_soc_fast() {
+    if read_line "$BATT_CAP"; then
+        case "$_r" in ''|*[!0-9]*) return 1 ;; esac
+        CUR_SOC=$_r
+        return 0
+    fi
+    return 1
+}
+
+usage_load() {
+    local k v
+    [ -r "$USAGE_FILE" ] || return 0
+    while IFS='=' read -r k v || [ -n "$k" ]; do
+        case "$v" in ''|*[!0-9]*) continue ;; esac
+        case "$k" in
+            U_UNPLUG_TS)    U_UNPLUG_TS=$v ;;
+            U_UNPLUG_SOT)   U_UNPLUG_SOT=$v ;;
+            U_UNPLUG_SOC)   U_UNPLUG_SOC=$v ;;
+            U_FULL_TS)      U_FULL_TS=$v ;;
+            U_FULL_SOT)     U_FULL_SOT=$v ;;
+            U_FULL_CHG_SEC) U_FULL_CHG_SEC=$v ;;
+            U_FULL_SOC)     U_FULL_SOC=$v ;;
+            U_SEEN_FULL)    U_SEEN_FULL=$v ;;
+        esac
+    done < "$USAGE_FILE"
+}
+
+usage_save() {
+    local now=$1 tmp="$USAGE_FILE.tmp.$$"
+    {
+        echo "U_UNPLUG_TS=$U_UNPLUG_TS"
+        echo "U_UNPLUG_SOT=$U_UNPLUG_SOT"
+        echo "U_UNPLUG_SOC=$U_UNPLUG_SOC"
+        echo "U_FULL_TS=$U_FULL_TS"
+        echo "U_FULL_SOT=$U_FULL_SOT"
+        echo "U_FULL_CHG_SEC=$U_FULL_CHG_SEC"
+        echo "U_FULL_SOC=$U_FULL_SOC"
+        echo "U_SEEN_FULL=$U_SEEN_FULL"
+    } > "$tmp" 2>/dev/null && mv -f "$tmp" "$USAGE_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null
+    U_LAST_SAVE_TS=$now
+}
+
+usage_tick() {
+    local now=$1 plg=$2 st_str=$3 scr_on=$4 dt=0 force_save=0
+    CUR_SOC=0
+    read_soc_fast || true
+
+    # 首次初始化基准（开机未插电时若尚无记录，以当前为起点）
+    if [ "$U_UNPLUG_TS" -eq 0 ] && [ "$plg" = "0" ]; then
+        U_UNPLUG_TS=$now; U_UNPLUG_SOT=0; U_UNPLUG_SOC=$CUR_SOC; force_save=1
+    fi
+    if [ "$U_FULL_TS" -eq 0 ] && [ "$plg" = "0" ]; then
+        U_FULL_TS=$now; U_FULL_SOT=0; U_FULL_CHG_SEC=0; U_FULL_SOC=$CUR_SOC; force_save=1
+    fi
+
+    if [ "$U_PREV_TS" -gt 0 ] && [ "$now" -gt "$U_PREV_TS" ]; then
+        dt=$((now - U_PREV_TS))
+    fi
+
+    if [ "$plg" = "1" ]; then
+        # 插电态：检测是否充满（status=Full 或 SOC>=99），并把插电时长计入 U_FULL_CHG_SEC 以免混入离电使用时间
+        if [ "$st_str" = "Full" ] || [ "$CUR_SOC" -ge 99 ]; then
+            U_SEEN_FULL=1
+        fi
+        if [ "$U_PREV_PLUG" = "1" ] && [ "$dt" -gt 0 ] && [ "$dt" -le 120 ]; then
+            U_FULL_CHG_SEC=$((U_FULL_CHG_SEC + dt))
+        fi
+        [ "$U_PREV_PLUG" = "0" ] && force_save=1
+    else
+        # 拔电边沿 (1 -> 0)：重置“上次拔电”基准；若本轮曾充满，同时重置“上次充满”基准
+        if [ "$U_PREV_PLUG" = "1" ]; then
+            U_UNPLUG_TS=$now
+            U_UNPLUG_SOT=0
+            U_UNPLUG_SOC=$CUR_SOC
+            if [ "$U_SEEN_FULL" = "1" ]; then
+                U_FULL_TS=$now
+                U_FULL_SOT=0
+                U_FULL_CHG_SEC=0
+                U_FULL_SOC=$CUR_SOC
+                U_SEEN_FULL=0
+            fi
+            force_save=1
+            STATE_DIRTY=1
+        elif [ "$U_PREV_PLUG" = "0" ] && [ "$scr_on" = "1" ] && [ "$U_PREV_SCR" = "1" ]; then
+            # 仅在相邻两拍均亮屏且 dt<=30s 时累加亮屏时间，防止跨深度休眠误算
+            if [ "$dt" -gt 0 ] && [ "$dt" -le 30 ]; then
+                U_UNPLUG_SOT=$((U_UNPLUG_SOT + dt))
+                U_FULL_SOT=$((U_FULL_SOT + dt))
+            fi
+        fi
+    fi
+
+    # 计算当前离电使用秒数（插电时冻结显示当前累计值）
+    USE_UNPLUG_SEC=0
+    USE_FULL_SEC=0
+    if [ "$U_UNPLUG_TS" -gt 0 ] && [ "$now" -ge "$U_UNPLUG_TS" ]; then
+        USE_UNPLUG_SEC=$((now - U_UNPLUG_TS))
+    fi
+    if [ "$U_FULL_TS" -gt 0 ] && [ "$now" -ge "$U_FULL_TS" ]; then
+        USE_FULL_SEC=$((now - U_FULL_TS - U_FULL_CHG_SEC))
+        [ "$USE_FULL_SEC" -lt 0 ] && USE_FULL_SEC=0
+    fi
+    [ "$USE_UNPLUG_SEC" -lt "$U_UNPLUG_SOT" ] && USE_UNPLUG_SEC=$U_UNPLUG_SOT
+    [ "$USE_FULL_SEC" -lt "$U_FULL_SOT" ] && USE_FULL_SEC=$U_FULL_SOT
+
+    U_PREV_PLUG=$plg
+    U_PREV_SCR=$scr_on
+    U_PREV_TS=$now
+
+    if [ "$force_save" = "1" ] || [ $((now - U_LAST_SAVE_TS)) -ge 300 ]; then
+        usage_save "$now"
+    fi
+}
+
 write_state() {
     local now=$1 stage="none" _dn _drop_n=0 _x tmp="$STATE_FILE.tmp.$$"
     if [ "$PROTECT" -eq 2 ]; then stage="full"
@@ -482,6 +603,12 @@ write_state() {
         echo "NSHELL=$NODE_SHELL"
         echo "NGAMEOPT=$NODE_GAMEOPT"
         echo "GAMES_N=${GAMES_N:-0}"
+        echo "USE_UNPLUG_SEC=${USE_UNPLUG_SEC:-0}"
+        echo "SOT_UNPLUG_SEC=${U_UNPLUG_SOT:-0}"
+        echo "UNPLUG_SOC=${U_UNPLUG_SOC:-0}"
+        echo "USE_FULL_SEC=${USE_FULL_SEC:-0}"
+        echo "SOT_FULL_SEC=${U_FULL_SOT:-0}"
+        echo "FULL_SOC=${U_FULL_SOC:-0}"
     } > "$tmp" 2>/dev/null && mv -f "$tmp" "$STATE_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null
     LAST_STATE_TS=$now
     STATE_DIRTY=0
@@ -496,6 +623,7 @@ cleanup_exit() {
         th_unmount_vendor_mounts "$MODDIR"
         th_log "模块已禁用或待卸载，已还原系统温控、Horae 与原厂配置挂载"
     fi
+    usage_save "$(date +%s)"
     rm -f "$STATE_FILE" "$STATE_FILE.tmp."* 2>/dev/null
     th_lock_release
     exit 0
@@ -509,6 +637,7 @@ th_conf_read "$CONF"
 read_games
 read_camera
 detect_backlight || true
+usage_load
 [ -e "$TEMP_NODE" ] && NODE_SHELL=1 || NODE_SHELL=0
 [ -e "$CPUFREQ_NODE" ] && NODE_GAMEOPT=1 || NODE_GAMEOPT=0
 find_soc_zones
@@ -574,6 +703,7 @@ while :; do
 
     # 息屏深度空闲快速路径：未插电 + 已息屏 + 未在游戏/保护态 -> 零游戏/温区扫描，15s 深度休眠
     if [ "$plugged" = "0" ] && [ "$PROTECT" -eq 0 ] && is_screen_off_fast; then
+        usage_tick "$now" 0 "$stat" 0
         [ "$LEVEL" != "0" ] && apply_level 0 "(息屏休眠)"
         CUR_GAME=""
         if [ "$TH_HORAE_ENABLE" = "1" ] && [ $((now - LAST_HORAE_TS)) -ge 120 ]; then
@@ -588,6 +718,10 @@ while :; do
         nap 15
         continue
     fi
+
+    _scr_now=1
+    is_screen_off_fast && _scr_now=0
+    usage_tick "$now" "$plugged" "$stat" "$_scr_now"
 
     # 每 5 分钟重扫一次温区列表（防止热插拔或温区变化）
     if [ $((now - LAST_ZONE_TS)) -ge 300 ]; then

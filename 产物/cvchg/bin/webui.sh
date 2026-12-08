@@ -532,7 +532,7 @@ EOF
     echo "CFG_VOTABLE_DIV=$VOTABLE_DIV"
 
     # ---- 集成温控与游戏守护状态 ----
-    local th_lvl=0 th_prot=0 th_stage="none" th_game="" th_batt=0 th_soc=0 th_hot="" th_socdn=0 th_socdrop="" th_horae="" th_nshell=0 th_ngame=0 th_gn=0 th_vm=0
+    local th_lvl=0 th_prot=0 th_stage="none" th_game="" th_batt=0 th_soc=0 th_hot="" th_socdn=0 th_socdrop="" th_horae="" th_nshell=0 th_ngame=0 th_gn=0 th_vm=0 u_usec=0 u_sot=0 u_soc=0 f_usec=0 f_sot=0 f_soc=0 batt_cycle=""
     if [ -r "$TH_STATEFILE" ] && [ "${TH_PID:-0}" != "0" ]; then
         while IFS='=' read -r sk sv || [ -n "$sk" ]; do
             case "$sk" in
@@ -548,7 +548,13 @@ EOF
                 HORAE)    th_horae=$sv ;;
                 NSHELL)   th_nshell=$sv ;;
                 NGAMEOPT) th_ngame=$sv ;;
-                GAMES_N)  th_gn=$sv ;;
+                GAMES_N)        th_gn=$sv ;;
+                USE_UNPLUG_SEC) u_usec=$sv ;;
+                SOT_UNPLUG_SEC) u_sot=$sv ;;
+                UNPLUG_SOC)     u_soc=$sv ;;
+                USE_FULL_SEC)   f_usec=$sv ;;
+                SOT_FULL_SEC)   f_sot=$sv ;;
+                FULL_SOC)       f_soc=$sv ;;
             esac
         done < "$TH_STATEFILE"
     else
@@ -577,7 +583,17 @@ EOF
     echo "TH_NSHELL=${th_nshell:-0}"
     echo "TH_NGAMEOPT=${th_ngame:-0}"
     echo "TH_GAMES_N=${th_gn:-0}"
+    for _cp in /sys/class/power_supply/battery/cycle_count /sys/class/power_supply/bms/cycle_count; do
+        [ -r "$_cp" ] && { read -r batt_cycle < "$_cp" 2>/dev/null; [ -n "$batt_cycle" ] && break; }
+    done
     echo "TH_VENDOR_MOUNTED=${th_vm:-0}"
+    echo "BATT_CYCLE=${batt_cycle:-}"
+    echo "USE_UNPLUG_SEC=${u_usec:-0}"
+    echo "SOT_UNPLUG_SEC=${u_sot:-0}"
+    echo "UNPLUG_SOC=${u_soc:-0}"
+    echo "USE_FULL_SEC=${f_usec:-0}"
+    echo "SOT_FULL_SEC=${f_sot:-0}"
+    echo "FULL_SOC=${f_soc:-0}"
     echo "TH_CFG_ENABLE=${TH_ENABLE:-1}"
     echo "TH_CFG_GAME_BOOST=${TH_GAME_BOOST:-1}"
     echo "TH_CFG_CHARGE_BOOST=${TH_CHARGE_BOOST:-1}"
@@ -1288,7 +1304,7 @@ cmd_telemetry() {
     local th_t="" th_pred="" th_ith="" _th_rest=""
     local st_loaded=0 st_phase="" st_engaged=0 st_cv_only=0 st_target_ma="" st_ceiling_ma="" st_thermal_pred="" st_timer_count="" st_drop_count=0 st_csv_file=""
     local last_target=0 timer_count=0 ctl_phase="idle" ht_hold=0 plc_active=0 plc_status="" sk sv
-    local th_lvl=0 th_prot=0 th_stage="none" th_game="" th_batt=0 th_soc=0 th_hot="" th_socdn=0 th_socdrop="" th_horae="" th_gn=0 th_vm=0
+    local th_lvl=0 th_prot=0 th_stage="none" th_game="" th_batt=0 th_soc=0 th_hot="" th_socdn=0 th_socdrop="" th_horae="" th_gn=0 th_vm=0 u_usec=0 u_sot=0 u_soc=0 f_usec=0 f_sot=0 f_soc=0
 
     find_module_pids "$MODDIR"
     if read_battery_log; then
@@ -1385,7 +1401,13 @@ EOF
                 SOCDN)   th_socdn=$sv ;;
                 SOCDROP) th_socdrop=$sv ;;
                 HORAE)   th_horae=$sv ;;
-                GAMES_N) th_gn=$sv ;;
+                GAMES_N)        th_gn=$sv ;;
+                USE_UNPLUG_SEC) u_usec=$sv ;;
+                SOT_UNPLUG_SEC) u_sot=$sv ;;
+                UNPLUG_SOC)     u_soc=$sv ;;
+                USE_FULL_SEC)   f_usec=$sv ;;
+                SOT_FULL_SEC)   f_sot=$sv ;;
+                FULL_SOC)       f_soc=$sv ;;
             esac
         done < "$TH_STATEFILE"
     fi
@@ -1433,6 +1455,12 @@ EOF
     echo "TH_HORAE=${th_horae:-}"
     echo "TH_GAMES_N=${th_gn:-0}"
     echo "TH_VENDOR_MOUNTED=${th_vm:-0}"
+    echo "USE_UNPLUG_SEC=${u_usec:-0}"
+    echo "SOT_UNPLUG_SEC=${u_sot:-0}"
+    echo "UNPLUG_SOC=${u_soc:-0}"
+    echo "USE_FULL_SEC=${f_usec:-0}"
+    echo "SOT_FULL_SEC=${f_sot:-0}"
+    echo "FULL_SOC=${f_soc:-0}"
 }
 
 case "$sub" in

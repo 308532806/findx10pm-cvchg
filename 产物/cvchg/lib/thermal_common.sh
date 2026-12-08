@@ -26,7 +26,8 @@ TH_DEF_PROTECT_HOLD=45
 TH_DEF_SOC_MIN_VALID=10
 TH_DEF_LOG_MAX_LINES=150
 
-TH_THERMAL_SVCS="thermal-engine thermal-engine-v2 vendor.thermal-engine thermal_core vendor.thermal-mediatek"
+# 保留 vendor.thermal-mediatek (MTK 温控 HAL，v4.0.7 实测停掉可能导致充电栈失温退回保守档)
+TH_THERMAL_SVCS="thermal-engine thermal-engine-v2 vendor.thermal-engine thermal_core"
 TH_HORAE_PROP="persist.sys.horae.enable"
 TH_HORAE_SVC="horae"
 

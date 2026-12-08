@@ -110,6 +110,8 @@ rm -rf "$MODDIR/logs/.cvchg.lock" \
 rm -f "$MODDIR/logs/.thermal" \
       "$MODDIR/logs/.state" \
       "$MODDIR/logs/.thermald_state" \
+      "$MODDIR/logs/.usage_stats" \
+      "$MODDIR/logs/.usage_stats.tmp."* \
       "$MODDIR/logs/.shell_inject" \
       "$MODDIR/logs/.vendor_mounts" \
       "$MODDIR/logs/.thermald_stopped_svcs" \

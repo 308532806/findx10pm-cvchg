@@ -13,7 +13,7 @@
     body { margin: 0; height: 100%; overflow: hidden; }
   </style>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=60">
+  <link rel="stylesheet" href="style.css?v=62">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -126,6 +126,26 @@
           <div class="th-qs-right">
             <span class="th-qs-meta" id="ovThMeta">SoC — · 热表 —</span>
             <span class="th-qs-arrow">›</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="miuix-card compact-usage-card" id="usageCard">
+        <div class="compact-loop-head">
+          <div class="usage-head-left">
+            <span class="compact-loop-title">离电续航</span>
+            <span class="usage-meta-pill" id="usageStartPill">统计中</span>
+          </div>
+          <button type="button" id="usageModeBtn" class="rate-pill" aria-label="切换离电统计口径" title="切换统计起点"><span>上次充满后</span><i class="rate-chev">▾</i></button>
+        </div>
+        <div class="usage-grid">
+          <div class="cl-cell usage-cell">
+            <span>亮屏时间</span>
+            <b id="usageSotVal">—</b>
+          </div>
+          <div class="cl-cell usage-cell">
+            <span>使用时间</span>
+            <b id="usageTotalVal">—</b>
           </div>
         </div>
       </section>
@@ -942,15 +962,14 @@
 
 
 
-  <!-- ColorOS 刷新频率选择底部弹层 -->
-  <div class="mx-sheet-layer" id="rateSheet" hidden>
+  <!-- ColorOS 17 居中选择弹框（刷新频率 / 离电统计口径共用） -->
+  <div class="mx-sheet-layer center-sheet-layer" id="rateSheet" hidden>
     <div class="mx-sheet-dim" data-close-rate></div>
-    <div class="mx-sheet cos-sheet" role="dialog" aria-modal="true" aria-labelledby="rateSheetTitle">
-      <div class="cos-sheet-handle" aria-hidden="true"></div>
+    <div class="mx-sheet center-sheet" role="dialog" aria-modal="true" aria-labelledby="rateSheetTitle">
       <h2 class="mx-sheet__title" id="rateSheetTitle">选择刷新频率</h2>
       <div class="mx-sheet__options" id="rateOptions" role="listbox"></div>
-      <div class="mx-sheet__actions">
-        <button type="button" class="mx-btn" data-close-rate>取消</button>
+      <div class="mx-sheet__actions center-sheet-actions">
+        <button type="button" class="mx-btn center-cancel-btn" data-close-rate>取消</button>
       </div>
     </div>
   </div>
@@ -983,6 +1002,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=61"></script>
+  <script src="app.js?v=62"></script>
 </body>
 </html>

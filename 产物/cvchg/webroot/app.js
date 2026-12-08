@@ -851,6 +851,9 @@
     var rm = hasRm ? Math.round(Number(d.BATT_RM)) : -1;
     var fcc = num(d.BATT_FCC, 0);
     var capText = fcc > 0 ? (rm >= 0 ? (rm + " / " + fcc + " mAh") : (fcc + " mAh")) : "";
+    if (d.BATT_CYCLE && parseInt(d.BATT_CYCLE, 10) > 0) {
+      capText = (capText ? (capText + " · ") : "") + "循环 " + d.BATT_CYCLE + " 次";
+    }
     if (soh && soh !== "0") {
       renderKvTwoLine($("battSoh"), soh + "%", capText);
     } else {
@@ -2828,6 +2831,7 @@
     if (mHot) hotShort = mHot[1].replace(/\s+/g, "");
     if ($("ovThState")) $("ovThState").textContent = "温控 · " + shortMode;
     if ($("ovThMeta")) $("ovThMeta").textContent = "SoC " + hotShort + " · 热表 " + vm;
+    renderUsageStats(d);
 
     // 同步温控配置表单（用户正在编辑 #tab-thermal 输入框时不覆盖）
     var activeEl = document.activeElement;
@@ -3259,6 +3263,7 @@
         var sp = document.createElement("span");
         sp.textContent = opt.label;
         var ck = document.createElement("span");
+        ck.className = "opt-check";
         ck.textContent = active ? "✓" : "";
         btn.appendChild(sp);
         btn.appendChild(ck);
@@ -3270,6 +3275,57 @@
       })(opts[i]);
     }
     openMxSheet("rateSheet");
+  }
+
+
+  var USAGE_MODE_OPTS = [
+    { val: "full",   label: "上次充满后（推荐）", short: "上次充满后" },
+    { val: "unplug", label: "上次拔电后（每次重计）", short: "上次拔电后" }
+  ];
+  state.usageMode = "full";
+  try {
+    var savedUm = localStorage.getItem("cvchg_usage_mode");
+    if (savedUm === "unplug" || savedUm === "full") state.usageMode = savedUm;
+  } catch (e) {}
+
+  function fmtDurSec(sec) {
+    sec = parseInt(sec, 10) || 0;
+    if (sec < 60) return sec > 0 ? "< 1m" : "0m";
+    var totalMin = Math.floor(sec / 60);
+    var h = Math.floor(totalMin / 60);
+    var m = totalMin % 60;
+    return h > 0 ? (h + "h " + (m < 10 ? "0" : "") + m + "m") : (m + "m");
+  }
+
+  function renderUsageModeLabel() {
+    var uo = findOpt(USAGE_MODE_OPTS, state.usageMode, USAGE_MODE_OPTS[0]);
+    if ($("usageModeBtn")) {
+      var sp = $("usageModeBtn").querySelector("span");
+      if (sp) sp.textContent = uo.short; else $("usageModeBtn").textContent = uo.short;
+    }
+  }
+
+  function renderUsageStats(d) {
+    renderUsageModeLabel();
+    var isFull = state.usageMode !== "unplug";
+    var useSec = parseInt(isFull ? d.USE_FULL_SEC : d.USE_UNPLUG_SEC, 10) || 0;
+    var sotSec = parseInt(isFull ? d.SOT_FULL_SEC : d.SOT_UNPLUG_SEC, 10) || 0;
+    var startSoc = parseInt(isFull ? d.FULL_SOC : d.UNPLUG_SOC, 10) || 0;
+    var plugged = d.WIRED_ONLINE === "1";
+
+    if ($("usageSotVal")) $("usageSotVal").textContent = fmtDurSec(sotSec);
+    if ($("usageTotalVal")) $("usageTotalVal").textContent = fmtDurSec(useSec);
+    var pill = $("usageStartPill");
+    if (pill) {
+      pill.classList.toggle("charging", plugged);
+      if (plugged) {
+        pill.textContent = "充电中 · 已暂停";
+      } else if (startSoc > 0) {
+        pill.textContent = "始于 " + startSoc + "%";
+      } else {
+        pill.textContent = "统计中";
+      }
+    }
   }
 
   function bindPollControls() {
@@ -3291,6 +3347,16 @@
         toast("曲线刷新频率已设为 " + (v / 1000) + " 秒");
       });
     });
+    onEl("usageModeBtn", "click", function () {
+      openRateSheet("选择离电统计口径", USAGE_MODE_OPTS, state.usageMode, function (v) {
+        state.usageMode = v;
+        try { localStorage.setItem("cvchg_usage_mode", v); } catch (e) {}
+        renderUsageModeLabel();
+        if (state.lastStatus) renderUsageStats(state.lastStatus);
+        toast("已切换为：" + (v === "unplug" ? "上次拔电后" : "上次充满后"));
+      });
+    });
+    renderUsageModeLabel();
     var closeRateEls = document.querySelectorAll("[data-close-rate]");
     for (var r = 0; r < closeRateEls.length; r++) {
       closeRateEls[r].addEventListener("click", function () {

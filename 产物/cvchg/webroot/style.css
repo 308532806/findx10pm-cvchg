@@ -2325,3 +2325,109 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   color: var(--mx-primary-text);
   font-weight: 600;
 }
+
+/* ============================================================================
+   v1.27.0 ColorOS 17 居中选择弹窗 & 总览离电续航紧凑卡
+   ============================================================================ */
+.compact-usage-card {
+  padding: 12px 15px;
+}
+.usage-head-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.usage-meta-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--mx-surface-2);
+  color: var(--mx-text-sec);
+  white-space: nowrap;
+}
+.usage-meta-pill.charging {
+  background: var(--mx-green-tint);
+  color: var(--mx-green);
+}
+.usage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.usage-cell {
+  padding: 9px 10px;
+}
+.usage-cell b {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+
+/* ColorOS 17 屏幕正中悬浮选择卡片（卡片居中 + 内部所有文字与按钮居中） */
+.center-sheet-layer {
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 20px !important;
+}
+.center-sheet {
+  width: min(336px, calc(100% - 16px)) !important;
+  max-width: 336px !important;
+  border-radius: 26px !important;
+  padding: 20px 18px 16px !important;
+  transform: scale(0.92) !important;
+  opacity: 0;
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.18s ease !important;
+  border: 1px solid var(--mx-border);
+}
+.center-sheet.is-in {
+  transform: scale(1) !important;
+  opacity: 1 !important;
+}
+.center-sheet.is-out {
+  transform: scale(0.94) !important;
+  opacity: 0 !important;
+}
+.center-sheet .mx-sheet__title {
+  text-align: center;
+  margin-bottom: 14px;
+  font-size: 16.5px;
+  font-weight: 700;
+}
+.center-sheet .mx-sheet__options {
+  margin: 0 !important;
+  gap: 8px !important;
+}
+#rateOptions .mx-sheet__opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  padding: 13px 34px;
+  margin-bottom: 0;
+  border-radius: 14px;
+  font-size: 14px;
+}
+#rateOptions .mx-sheet__opt .opt-check {
+  position: absolute;
+  right: 14px;
+  font-weight: 700;
+}
+.center-sheet-actions {
+  margin-top: 12px !important;
+  display: flex !important;
+  justify-content: center !important;
+}
+.center-cancel-btn {
+  width: 100% !important;
+  height: 44px;
+  border-radius: 14px !important;
+  background: var(--mx-surface-2) !important;
+  color: var(--mx-text-sec) !important;
+  font-weight: 600 !important;
+  text-align: center !important;
+  justify-content: center !important;
+}
