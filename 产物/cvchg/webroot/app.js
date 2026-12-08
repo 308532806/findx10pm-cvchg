@@ -2713,8 +2713,7 @@
   var thFormSynced = false;
 
   function setSwVal(id, on) {
-    var el = $(id);
-    if (el) el.setAttribute("aria-checked", on ? "true" : "false");
+    setSwitch(id, !!on);
   }
   function getSwVal(id) {
     var el = $(id);
@@ -2979,7 +2978,7 @@
           var el = $(id);
           if (!el) return;
           var cur = el.getAttribute("aria-checked") === "true";
-          el.setAttribute("aria-checked", cur ? "false" : "true");
+          setSwitch(id, !cur);
         });
       })(thSwIds[i]);
     }

@@ -13,7 +13,7 @@
     body { margin: 0; height: 100%; overflow: hidden; }
   </style>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=52">
+  <link rel="stylesheet" href="style.css?v=53">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -265,7 +265,7 @@
             <b>启用温控与游戏守护 (TH_ENABLE)</b>
             <span>总开关：关闭后立即退出守护并恢复系统原生温控与 Horae</span>
           </div>
-          <button class="miuix-switch" id="thEnableSw" type="button" role="switch" aria-checked="true"><span></span></button>
+          <button class="miuix-switch on" id="thEnableSw" type="button" role="switch" aria-checked="true"><span></span></button>
         </div>
 
         <div class="miuix-row">
@@ -273,7 +273,7 @@
             <b>游戏高性能解放 (TH_GAME_BOOST)</b>
             <span>检测到名单内游戏前台亮屏时，停温控服务并解除 game_opt CPU 限频</span>
           </div>
-          <button class="miuix-switch" id="thGameBoostSw" type="button" role="switch" aria-checked="true"><span></span></button>
+          <button class="miuix-switch on" id="thGameBoostSw" type="button" role="switch" aria-checked="true"><span></span></button>
         </div>
 
         <div class="miuix-row">
@@ -281,7 +281,7 @@
             <b>充电温控协同 (TH_CHARGE_BOOST)</b>
             <span>插电时保持停温控服务与壳温伪装，防止系统温控与 UFCS 恒压环打架</span>
           </div>
-          <button class="miuix-switch" id="thChargeBoostSw" type="button" role="switch" aria-checked="true"><span></span></button>
+          <button class="miuix-switch on" id="thChargeBoostSw" type="button" role="switch" aria-checked="true"><span></span></button>
         </div>
 
         <div class="miuix-row">
@@ -289,7 +289,7 @@
             <b>Horae 限流接管与相机保护 (TH_HORAE_ENABLE)</b>
             <span>常驻禁用 Horae 防 cool_down 锁死，打开相机时自动回退系统温控防过热掉帧</span>
           </div>
-          <button class="miuix-switch" id="thHoraeSw" type="button" role="switch" aria-checked="true"><span></span></button>
+          <button class="miuix-switch on" id="thHoraeSw" type="button" role="switch" aria-checked="true"><span></span></button>
         </div>
 
         <div class="miuix-row">
@@ -297,7 +297,7 @@
             <b>过温先轻降档 (TH_PROTECT_SOFT_FIRST)</b>
             <span>游戏超温时先仅恢复 CPU 限频降温，持续超线才完全回退系统温控</span>
           </div>
-          <button class="miuix-switch" id="thSoftFirstSw" type="button" role="switch" aria-checked="true"><span></span></button>
+          <button class="miuix-switch on" id="thSoftFirstSw" type="button" role="switch" aria-checked="true"><span></span></button>
         </div>
 
         <div class="miuix-row">
@@ -305,7 +305,7 @@
             <b>恒定假温区自动过滤 (TH_SOC_FILTER)</b>
             <span>自动跳过 cpu-hw-trip 等 95°C 硬件阈值节点，杜绝误触发过温保护</span>
           </div>
-          <button class="miuix-switch" id="thSocFilterSw" type="button" role="switch" aria-checked="true"><span></span></button>
+          <button class="miuix-switch on" id="thSocFilterSw" type="button" role="switch" aria-checked="true"><span></span></button>
         </div>
 
         <div class="miuix-row">
@@ -955,6 +955,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=52"></script>
+  <script src="app.js?v=53"></script>
 </body>
 </html>
