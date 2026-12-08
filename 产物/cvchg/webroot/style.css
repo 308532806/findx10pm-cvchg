@@ -2310,3 +2310,64 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }
+
+/* ============================================================================
+   v1.27.3 诊断网格居中防留白、Votable 节点双行排版、表单输入框底齐 & 弹窗副标题
+   ============================================================================ */
+.tele-item {
+  justify-content: center;
+}
+.kv-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 60px;
+  text-align: center;
+  padding: 9px 10px;
+}
+.kv-cell b {
+  width: 100%;
+}
+.kv-cell b .kv-sub {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Votable 节点改为规整上下两行，彻底消除右侧长串中途断行 */
+.node-item {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 12px;
+}
+.node-name {
+  max-width: 100%;
+  font-size: 12.5px;
+}
+.node-meta {
+  flex: 0 0 auto;
+  text-align: left;
+  font-size: 11.5px;
+  line-height: 1.38;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+/* 控制页双列表单输入框底部水平对齐（防止同行标签行数不同导致错位） */
+.field {
+  justify-content: space-between;
+}
+
+/* 居中选择弹窗说明副标题 */
+.rate-sheet-sub {
+  margin: -6px 0 12px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--mx-text-sec);
+  text-align: center;
+}

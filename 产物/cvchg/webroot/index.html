@@ -14,7 +14,7 @@
     body { margin: 0; height: 100%; overflow: hidden; }
   </style>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=64">
+  <link rel="stylesheet" href="style.css?v=65">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -974,6 +974,7 @@
     <div class="mx-sheet-dim" data-close-rate></div>
     <div class="mx-sheet center-sheet" role="dialog" aria-modal="true" aria-labelledby="rateSheetTitle">
       <h2 class="mx-sheet__title" id="rateSheetTitle">选择刷新频率</h2>
+      <p class="rate-sheet-sub" id="rateSheetSub" hidden></p>
       <div class="mx-sheet__options" id="rateOptions" role="listbox"></div>
       <div class="mx-sheet__actions center-sheet-actions">
         <button type="button" class="mx-btn center-cancel-btn" data-close-rate>取消</button>
@@ -1009,6 +1010,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=64"></script>
+  <script src="app.js?v=65"></script>
 </body>
 </html>

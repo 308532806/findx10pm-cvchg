@@ -673,15 +673,25 @@
     if ($("csvLiveBadge")) $("csvLiveBadge").hidden = !(state.zwRunning && CSV_POLL_MS > 0);
     if (state.zwRunning && state.activeCsv && isValidCsvName(state.activeCsv)) {
       var selEl = $("csvSelect");
+      var isNewActive = (state.lastActiveCsv !== state.activeCsv);
       if (selEl) {
         var hasOpt = false;
         for (var _oi = 0; _oi < selEl.options.length; _oi++) {
           if (selEl.options[_oi].value === state.activeCsv) { hasOpt = true; break; }
         }
         if (!hasOpt && !state.csvLoading) {
+          state.lastActiveCsv = state.activeCsv;
           triggerLoadDiag(true);
+        } else if (hasOpt && isNewActive) {
+          state.lastActiveCsv = state.activeCsv;
+          if (selEl.value !== state.activeCsv) {
+            selEl.value = state.activeCsv;
+            if (!state.csvLoading) loadCsvData(state.activeCsv).catch(function () {});
+          }
         }
       }
+    } else if (!state.zwRunning) {
+      state.lastActiveCsv = "";
     }
     var cellS = num(d.CELL_SERIES, 1) === 2 ? 2 : 1;
     var cellLabel = cellS === 2 ? "2S 实时包功率" : "1S 实时功率";
@@ -850,9 +860,9 @@
     var hasRm = d.BATT_RM !== undefined && d.BATT_RM !== "" && isFinite(Number(d.BATT_RM)) && Number(d.BATT_RM) >= 0;
     var rm = hasRm ? Math.round(Number(d.BATT_RM)) : -1;
     var fcc = num(d.BATT_FCC, 0);
-    var capText = fcc > 0 ? (rm >= 0 ? (rm + " / " + fcc + " mAh") : (fcc + " mAh")) : "";
+    var capText = fcc > 0 ? (rm >= 0 ? (rm + "/" + fcc + "mAh") : (fcc + "mAh")) : "";
     if (d.BATT_CYCLE && parseInt(d.BATT_CYCLE, 10) > 0) {
-      capText = (capText ? (capText + " · ") : "") + "循环 " + d.BATT_CYCLE + " 次";
+      capText = (capText ? (capText + " · ") : "") + d.BATT_CYCLE + "次循环";
     }
     if (soh && soh !== "0") {
       renderKvTwoLine($("battSoh"), soh + "%", capText);
@@ -3259,10 +3269,19 @@
     }, 260);
   }
 
-  function openRateSheet(title, opts, curVal, onPick) {
-    var sheet = $("rateSheet"), host = $("rateOptions"), ttl = $("rateSheetTitle");
+  function openRateSheet(title, opts, curVal, onPick, subHint) {
+    var sheet = $("rateSheet"), host = $("rateOptions"), ttl = $("rateSheetTitle"), sub = $("rateSheetSub");
     if (!sheet || !host) return;
     if (ttl) ttl.textContent = title;
+    if (sub) {
+      if (subHint) {
+        sub.textContent = subHint;
+        sub.hidden = false;
+      } else {
+        sub.textContent = "";
+        sub.hidden = true;
+      }
+    }
     host.textContent = "";
     for (var i = 0; i < opts.length; i++) {
       (function (opt) {
@@ -3346,7 +3365,7 @@
         try { localStorage.setItem("cvchg_power_poll_ms", String(v)); } catch (e) {}
         restartStatusTimer();
         toast("功率刷新频率已设为 " + (v < 1000 ? "0.5 秒" : (v / 1000) + " 秒"));
-      });
+      }, "插电控充时硬件 1s 同步；未插电时系统电量计默认约 5s 更新");
     });
     onEl("csvPollSel", "click", function () {
       openRateSheet("选择充电曲线刷新频率", CSV_POLL_OPTS, CSV_POLL_MS, function (v) {
