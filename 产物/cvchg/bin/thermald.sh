@@ -280,15 +280,19 @@ snap_temps() {
     fi
 }
 
+_SOC_DROP_NAMES=""
+_SOC_DROP_COUNT=0
 soc_drop_names() {
-    local _z _out=""
+    local _z
+    _SOC_DROP_NAMES=""
+    _SOC_DROP_COUNT=0
     [ "$TH_SOC_FILTER" = "1" ] || return 0
     for _z in $SOC_DROP; do
         if read_line "$_z/type" && [ -n "$_r" ]; then
-            _out="${_out:+$_out }$_r"
+            _SOC_DROP_NAMES="${_SOC_DROP_NAMES:+$_SOC_DROP_NAMES }$_r"
+            _SOC_DROP_COUNT=$((_SOC_DROP_COUNT + 1))
         fi
     done
-    printf '%s' "$_out"
 }
 
 fmt_tenth() { echo "$(($1 / 10)).$(($1 % 10))"; }
@@ -319,17 +323,37 @@ screen_awake() {
     [ -z "$SCREEN_CACHE" ] || [ "$SCREEN_CACHE" = "mWakefulness=Awake" ]
 }
 
+DET_GAME_PID=""
 detect_game() {
-    local now=$1 pkg pids pid fg cs skip_dump
+    local now=$1 pkg pids pid fg cs skip_dump _any
     [ -n "$GAMES" ] || return 1
+    if [ -n "$CUR_GAME" ] && [ -n "$DET_GAME_PID" ]; then
+        if read_line "/proc/$DET_GAME_PID/cpuset"; then
+            case "$_r" in
+                */top-app*)
+                    if screen_awake "$now"; then
+                        DET_GAME="$CUR_GAME"
+                        return 0
+                    fi
+                    ;;
+            esac
+        fi
+        DET_GAME_PID=""
+    fi
+    _any=$(pidof $GAMES 2>/dev/null)
+    if [ -z "$_any" ]; then
+        DET_GAME=""
+        DET_GAME_PID=""
+        return 1
+    fi
     for pkg in $GAMES; do
         pids=$(pidof "$pkg" 2>/dev/null)
         [ -n "$pids" ] || continue
-        fg=0; cs=""; skip_dump=0
+        fg=0; cs=""; skip_dump=0; DET_GAME_PID=""
         for pid in $pids; do
             read_line "/proc/$pid/cpuset" && cs=$_r || cs=""
             case "$cs" in
-                */top-app*) fg=1; break ;;
+                */top-app*) fg=1; DET_GAME_PID=$pid; break ;;
                 */background*|*/restricted*) skip_dump=1 ;;
             esac
         done
@@ -342,6 +366,7 @@ detect_game() {
         fi
     done
     DET_GAME=""
+    DET_GAME_PID=""
     return 1
 }
 
@@ -589,8 +614,9 @@ write_state() {
     local now=$1 stage="none" _dn _drop_n=0 _x tmp="$STATE_FILE.tmp.$$"
     if [ "$PROTECT" -eq 2 ]; then stage="full"
     elif [ "$PROTECT" -eq 1 ]; then stage="soft"; fi
-    _dn=$(soc_drop_names)
-    for _x in $_dn; do _drop_n=$((_drop_n + 1)); done
+    soc_drop_names
+    _dn=$_SOC_DROP_NAMES
+    _drop_n=$_SOC_DROP_COUNT
     {
         echo "TICK=$now"
         echo "LEVEL=$LEVEL"
@@ -680,7 +706,7 @@ while :; do
     [ $((tick % 30)) -eq 1 ] && rotate_th_log
 
     # 定期检查配置热重载（工作态每拍，空闲态每 2 拍）
-    if [ "$LEVEL" -gt 0 ] || [ "$((tick % 2))" -eq 1 ] || [ "$_wake_now" = "1" ]; then
+    if [ "$LEVEL" -gt 0 ] || [ "$((tick % 6))" -eq 1 ] || [ "$_wake_now" = "1" ]; then
         sig=$(file_sig)
         if [ -n "$sig" ] && [ "$sig" != "$LAST_SIG" ]; then
             LAST_SIG=$sig
@@ -712,11 +738,11 @@ while :; do
         usage_tick "$now" 0 "$stat" 0
         [ "$LEVEL" != "0" ] && apply_level 0 "(息屏休眠)"
         CUR_GAME=""
-        if [ "$TH_HORAE_ENABLE" = "1" ] && [ $((now - LAST_HORAE_TS)) -ge 120 ]; then
+        if [ "$TH_HORAE_ENABLE" = "1" ] && [ $((now - LAST_HORAE_TS)) -ge 300 ]; then
             enforce_horae_off
             LAST_HORAE_TS=$now
         fi
-        if [ "$STATE_DIRTY" = "1" ] || [ $((now - LAST_STATE_TS)) -ge 60 ]; then
+        if [ "$STATE_DIRTY" = "1" ] || [ $((now - LAST_STATE_TS)) -ge 300 ]; then
             read_batt_tenth || true
             ST_BATT="${SNAP_BATT:-0}"
             write_state "$now"

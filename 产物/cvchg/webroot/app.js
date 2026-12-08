@@ -2084,6 +2084,11 @@
     syncSaveBarVis();
     clearSlideWait();
     if (tab === "overview") {
+      if (POLL_MS < 3000 && !statusBusy && (Date.now() - lastTelemetryAt) >= POLL_MS) {
+        lastTelemetryAt = Date.now();
+        statusBusy = true;
+        loadTelemetry().then(function () { statusBusy = false; }, function () { statusBusy = false; });
+      }
       if (state.csvLoaded) {
         afterSlide(function () { try { renderCsvChart(state.csvPoints || []); } catch (e) {} });
       } else {
@@ -3217,10 +3222,14 @@
     return true;
   }
 
+  var lastTelemetryAt = 0;
   function restartStatusTimer() {
     if (statusTimer) { clearInterval(statusTimer); statusTimer = 0; }
     statusTimer = setInterval(function () {
       if (document.hidden || statusBusy) return;
+      var nowMs = Date.now();
+      if (state.tab !== "overview" && POLL_MS < 3000 && (nowMs - lastTelemetryAt) < 2900) return;
+      lastTelemetryAt = nowMs;
       statusBusy = true;
       loadTelemetry().then(function () { statusBusy = false; }, function () { statusBusy = false; });
     }, POLL_MS);
