@@ -26,6 +26,11 @@ if [ ! -f "$MODDIR/lib/common.sh" ]; then
     exit 1
 fi
 . "$MODDIR/lib/common.sh"
+[ -f "$MODDIR/lib/thermal_common.sh" ] && . "$MODDIR/lib/thermal_common.sh"
+TH_CONF="$MODDIR/thermal.conf"
+TH_GAMES="$MODDIR/games.conf"
+TH_STATEFILE="$LOGDIR/.thermald_state"
+TH_LOGFILE="$LOGDIR/thermald.log"
 
 _webui_lock_held=0
 _webui_lock_dir="$LOGDIR/.conf.lock"
@@ -202,7 +207,7 @@ ht_hold_status() {
 
 cmd_status() {
     local mod_ver="" mod_dis=0 k v sk sv
-    local SVC_PID=0 ZW_PID=0 CW_PID=0
+    local SVC_PID=0 ZW_PID=0 CW_PID=0 TH_PID=0
     local hook_ld=0 puc_stat="" full_stat="" warm_stat="" hook_full=0 hook_ladder=0 hook_warm=0 puc_patched=0 puc_skipped=0
     local vbat_mv=0 ibat_ma=0 ui_soc=0 batt_soc=0 batt_temp=0 shell_temp=0 blog_ok=0
     local online=0 chgtype=0 vbus_mv=0 _ibus=0 _fv=0 _fcc=0 _icl=0 _mmi=1 batt_rm=0 batt_fcc=0 batt_soh=0 _aid=""
@@ -421,6 +426,7 @@ EOF
     echo "SVC_PID=$SVC_PID"
     echo "ZW_PID=$ZW_PID"
     echo "CW_PID=$CW_PID"
+    echo "TH_PID=${TH_PID:-0}"
     echo "CTL_PHASE=$ctl_phase"
     echo "HT_HOLD=$ht_hold"
     echo "PLC_BYPASS=$plc_active"
@@ -522,6 +528,70 @@ EOF
     echo "CFG_RAMP_COARSE_BELOW_PCT=$RAMP_COARSE_BELOW_PCT"
     echo "CFG_GAUGE_RATE=$GAUGE_RATE"
     echo "CFG_VOTABLE_DIV=$VOTABLE_DIV"
+
+    # ---- 集成温控与游戏守护状态 ----
+    local th_lvl=0 th_prot=0 th_stage="none" th_game="" th_batt=0 th_soc=0 th_hot="" th_socdn=0 th_socdrop="" th_horae="" th_nshell=0 th_ngame=0 th_gn=0 th_vm=0
+    if [ -r "$TH_STATEFILE" ] && [ "${TH_PID:-0}" != "0" ]; then
+        while IFS='=' read -r sk sv || [ -n "$sk" ]; do
+            case "$sk" in
+                LEVEL)    th_lvl=$sv ;;
+                PROTECT)  th_prot=$sv ;;
+                STAGE)    th_stage=$sv ;;
+                GAME)     th_game=$sv ;;
+                BATT)     th_batt=$sv ;;
+                SOC)      th_soc=$sv ;;
+                HOTTEST)  th_hot=$sv ;;
+                SOCDN)    th_socdn=$sv ;;
+                SOCDROP)  th_socdrop=$sv ;;
+                HORAE)    th_horae=$sv ;;
+                NSHELL)   th_nshell=$sv ;;
+                NGAMEOPT) th_ngame=$sv ;;
+                GAMES_N)  th_gn=$sv ;;
+            esac
+        done < "$TH_STATEFILE"
+    else
+        [ -e /proc/shell-temp ] && th_nshell=1
+        [ -e /proc/game_opt/disable_cpufreq_limit ] && th_ngame=1
+        if [ -r "$TH_GAMES" ]; then
+            th_gn=$(tr -d '\r' < "$TH_GAMES" 2>/dev/null | sed -e 's/#.*//' -e 's/[[:space:]]//g' | grep -v '^$' | wc -l | tr -d ' ')
+        fi
+    fi
+    if [ -r "$LOGDIR/.vendor_mounts" ]; then
+        th_vm=$(wc -l < "$LOGDIR/.vendor_mounts" 2>/dev/null | tr -d ' ')
+    fi
+    if command -v th_conf_read >/dev/null 2>&1; then
+        th_conf_read "$TH_CONF"
+    fi
+    echo "TH_LEVEL=${th_lvl:-0}"
+    echo "TH_PROTECT=${th_prot:-0}"
+    echo "TH_STAGE=${th_stage:-none}"
+    echo "TH_GAME=${th_game:-}"
+    echo "TH_BATT=${th_batt:-0}"
+    echo "TH_SOC=${th_soc:-0}"
+    echo "TH_HOTTEST=${th_hot:-}"
+    echo "TH_SOCDN=${th_socdn:-0}"
+    echo "TH_SOCDROP=${th_socdrop:-}"
+    echo "TH_HORAE=${th_horae:-}"
+    echo "TH_NSHELL=${th_nshell:-0}"
+    echo "TH_NGAMEOPT=${th_ngame:-0}"
+    echo "TH_GAMES_N=${th_gn:-0}"
+    echo "TH_VENDOR_MOUNTED=${th_vm:-0}"
+    echo "TH_CFG_ENABLE=${TH_ENABLE:-1}"
+    echo "TH_CFG_GAME_BOOST=${TH_GAME_BOOST:-1}"
+    echo "TH_CFG_CHARGE_BOOST=${TH_CHARGE_BOOST:-1}"
+    echo "TH_CFG_GAME_WHILE_CHARGING=${TH_GAME_WHILE_CHARGING:-0}"
+    echo "TH_CFG_HORAE_ENABLE=${TH_HORAE_ENABLE:-1}"
+    echo "TH_CFG_PROTECT_SOFT_FIRST=${TH_PROTECT_SOFT_FIRST:-1}"
+    echo "TH_CFG_SOC_FILTER=${TH_SOC_FILTER:-1}"
+    echo "TH_CFG_BATT_LIMIT_GAME=${TH_BATT_LIMIT_GAME:-50}"
+    echo "TH_CFG_BATT_LIMIT_CHARGE=${TH_BATT_LIMIT_CHARGE:-48}"
+    echo "TH_CFG_BATT_HYST=${TH_BATT_HYST:-4}"
+    echo "TH_CFG_SOC_LIMIT_GAME=${TH_SOC_LIMIT_GAME:-100}"
+    echo "TH_CFG_SOC_LIMIT_CHARGE=${TH_SOC_LIMIT_CHARGE:-92}"
+    echo "TH_CFG_SOC_HYST=${TH_SOC_HYST:-8}"
+    echo "TH_CFG_PROTECT_HITS=${TH_PROTECT_HITS:-3}"
+    echo "TH_CFG_RELEASE_HITS=${TH_RELEASE_HITS:-6}"
+    echo "TH_CFG_PROTECT_HOLD=${TH_PROTECT_HOLD:-45}"
 }
 
 emit_nodes_body() {
@@ -833,7 +903,8 @@ cmd_stop_and_clear() {
     stop_services_only
     do_clear_kernel_hooks
     ht_hold_clear
-    rm -f "$THERMALFILE" "$STATEFILE" 2>/dev/null || true
+    command -v th_restore_system_state >/dev/null 2>&1 && th_restore_system_state "$MODDIR" 0
+    rm -f "$THERMALFILE" "$STATEFILE" "$TH_STATEFILE" 2>/dev/null || true
     if [ -f "$LOGFILE" ]; then
         echo "[$(log_ts)] STOP_AND_CLEAR" >> "$LOGFILE" 2>/dev/null || true
     fi
@@ -897,20 +968,109 @@ cmd_set_hook() {
 }
 
 cmd_logs() {
-    local n=$1
+    local n=$1 src=${2:-cvchg} f="$LOGFILE"
+    if [ "$src" = "thermal" ]; then
+        f="$TH_LOGFILE"
+    fi
     if ! is_num "$n" || [ "${#n}" -gt 5 ]; then
         n=120
     fi
     [ "$n" -gt 300 ] && n=300
     [ "$n" -lt 10 ] && n=10
     printf 'RESULT=ok\n'
-    printf 'LOG_PATH=%s\n' "$LOGFILE"
+    printf 'LOG_PATH=%s\n' "$f"
     printf -- '---BEGIN---\n'
-    if [ -f "$LOGFILE" ]; then
-        tail -n "$n" "$LOGFILE" 2>/dev/null
+    if [ -f "$f" ]; then
+        tail -n "$n" "$f" 2>/dev/null
     else
         echo "(暂无日志)"
     fi
+}
+
+cmd_thermal_set_conf() {
+    local kv k v SVC_PID=0 ZW_PID=0 CW_PID=0 TH_PID=0
+    command -v th_conf_read >/dev/null 2>&1 || { printf 'RESULT=err\nCODE=missing_thermal_lib\n'; return 1; }
+    th_conf_read "$TH_CONF"
+    for kv in "$@"; do
+        case "$kv" in
+            *=*) k=${kv%%=*}; v=${kv#*=} ;;
+            *) continue ;;
+        esac
+        case "$k" in
+            TH_ENABLE)              case "$v" in 0|1) TH_ENABLE=$v ;; esac ;;
+            TH_GAME_BOOST)          case "$v" in 0|1) TH_GAME_BOOST=$v ;; esac ;;
+            TH_CHARGE_BOOST)        case "$v" in 0|1) TH_CHARGE_BOOST=$v ;; esac ;;
+            TH_GAME_WHILE_CHARGING) case "$v" in 0|1) TH_GAME_WHILE_CHARGING=$v ;; esac ;;
+            TH_HORAE_ENABLE)        case "$v" in 0|1) TH_HORAE_ENABLE=$v ;; esac ;;
+            TH_PROTECT_SOFT_FIRST)  case "$v" in 0|1) TH_PROTECT_SOFT_FIRST=$v ;; esac ;;
+            TH_SOC_FILTER)          case "$v" in 0|1) TH_SOC_FILTER=$v ;; esac ;;
+            TH_BATT_LIMIT_GAME)     is_num "$v" && [ "$v" -ge 35 ] && [ "$v" -le 55 ] && TH_BATT_LIMIT_GAME=$v ;;
+            TH_BATT_LIMIT_CHARGE)   is_num "$v" && [ "$v" -ge 35 ] && [ "$v" -le 55 ] && TH_BATT_LIMIT_CHARGE=$v ;;
+            TH_BATT_HYST)           is_num "$v" && [ "$v" -ge 1 ]  && [ "$v" -le 20 ] && TH_BATT_HYST=$v ;;
+            TH_SOC_LIMIT_GAME)      is_num "$v" && [ "$v" -ge 70 ] && [ "$v" -le 105 ] && TH_SOC_LIMIT_GAME=$v ;;
+            TH_SOC_LIMIT_CHARGE)    is_num "$v" && [ "$v" -ge 70 ] && [ "$v" -le 105 ] && TH_SOC_LIMIT_CHARGE=$v ;;
+            TH_SOC_HYST)            is_num "$v" && [ "$v" -ge 1 ]  && [ "$v" -le 30 ] && TH_SOC_HYST=$v ;;
+            TH_PROTECT_HITS)        is_num "$v" && [ "$v" -ge 1 ]  && [ "$v" -le 20 ] && TH_PROTECT_HITS=$v ;;
+            TH_RELEASE_HITS)        is_num "$v" && [ "$v" -ge 1 ]  && [ "$v" -le 40 ] && TH_RELEASE_HITS=$v ;;
+            TH_PROTECT_HOLD)        is_num "$v" && [ "$v" -ge 0 ]  && [ "$v" -le 600 ] && TH_PROTECT_HOLD=$v ;;
+        esac
+    done
+    th_conf_write_atomic "$TH_CONF" || { printf 'RESULT=err\nCODE=write_failed\n'; return 1; }
+    find_module_pids "$MODDIR"
+    if [ "$TH_ENABLE" = "1" ] && [ "${TH_PID:-0}" = "0" ] && [ -f "$MODDIR/bin/thermald.sh" ]; then
+        th_ensure_vendor_mounts "$MODDIR"
+        if command -v setsid >/dev/null 2>&1; then
+            ( setsid sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
+        else
+            ( sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
+        fi
+    fi
+    printf 'RESULT=ok\nCODE=ok\n'
+}
+
+cmd_thermal_reset_conf() {
+    local SVC_PID=0 ZW_PID=0 CW_PID=0 TH_PID=0
+    command -v th_conf_defaults >/dev/null 2>&1 || { printf 'RESULT=err\nCODE=missing_thermal_lib\n'; return 1; }
+    th_conf_defaults
+    th_conf_write_atomic "$TH_CONF" || { printf 'RESULT=err\nCODE=write_failed\n'; return 1; }
+    find_module_pids "$MODDIR"
+    if [ "${TH_PID:-0}" = "0" ] && [ -f "$MODDIR/bin/thermald.sh" ]; then
+        if command -v setsid >/dev/null 2>&1; then
+            ( setsid sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
+        else
+            ( sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
+        fi
+    fi
+    printf 'RESULT=ok\nCODE=ok\n'
+}
+
+cmd_games_get() {
+    printf 'RESULT=ok\n---BEGIN---\n'
+    if [ -r "$TH_GAMES" ]; then
+        tr -d '\r' < "$TH_GAMES" 2>/dev/null | sed -e 's/#.*//' -e 's/[[:space:]]//g' | grep -v '^$' | sort -u
+    fi
+}
+
+cmd_games_save() {
+    local tmp="$TH_GAMES.tmp.$$" pkg
+    {
+        echo '# 游戏名单（每行一个包名，保存后 2~5 秒自动热加载）'
+        for pkg in "$@"; do
+            case "$pkg" in
+                *[!A-Za-z0-9_.]*|''|*..*|.*|*.) continue ;;
+                *.*) printf '%s\n' "$pkg" ;;
+            esac
+        done | sort -u
+    } > "$tmp" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; printf 'RESULT=err\nCODE=write_failed\n'; return 1; }
+    chmod 0644 "$tmp" 2>/dev/null
+    mv -f "$tmp" "$TH_GAMES" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; printf 'RESULT=err\nCODE=write_failed\n'; return 1; }
+    sync 2>/dev/null || true
+    printf 'RESULT=ok\nCODE=ok\n'
+}
+
+cmd_games_scan() {
+    printf 'RESULT=ok\n---BEGIN---\n'
+    pm list packages -3 2>/dev/null | sed 's/^package://' | tr -d '\r' | sort -u
 }
 
 safe_csv_path() {
@@ -1122,7 +1282,12 @@ case "$sub" in
     clear_forces)    cmd_clear_forces ;;
     restart_service) cmd_restart_service ;;
     set_hook)        cmd_set_hook "$1" "$2" ;;
-    logs)            cmd_logs "$1" ;;
+    logs)            cmd_logs "$1" "$2" ;;
+    thermal_set_conf)   cmd_thermal_set_conf "$@" ;;
+    thermal_reset_conf) cmd_thermal_reset_conf ;;
+    games_get)       cmd_games_get ;;
+    games_save)      cmd_games_save "$@" ;;
+    games_scan)      cmd_games_scan ;;
     csv_read)        cmd_csv_read "$1" ;;
     csv_delete)      cmd_csv_delete "$1" ;;
     export)          cmd_export "$1" "$2" ;;

@@ -822,6 +822,7 @@
     $("pidSvc").textContent = svcUp ? d.SVC_PID : "未运行";
     $("pidZw").textContent = zwUp ? d.ZW_PID : "未运行";
     $("pidCw").textContent = cwUp ? d.CW_PID : "空闲";
+    renderThermalStatus(d);
 
     var soh = String(d.BATT_SOH || "").trim();
     var hasRm = d.BATT_RM !== undefined && d.BATT_RM !== "" && isFinite(Number(d.BATT_RM)) && Number(d.BATT_RM) >= 0;
@@ -1352,7 +1353,8 @@
   }
 
   async function loadLogs() {
-    var res = await execAsync(sh("logs 120"));
+    var src = state.logSource === "thermal" ? "thermal" : "cvchg";
+    var res = await execAsync(sh("logs 120 " + src));
     var kv = parseKV(res.out);
     if (!isCmdOk(res, kv)) {
       if (hasKsu()) toast(formatCmdError(res, kv, "读取日志失败"));
@@ -1979,8 +1981,8 @@
       mkLine(pwrs, 0, maxP, "var(--mx-primary)");
   }
 
-  var TAB_NAMES = ["overview", "tuning", "diag"];
-  var TAB_ORDER = { overview: 0, tuning: 1, diag: 2 };
+  var TAB_NAMES = ["overview", "thermal", "tuning", "diag"];
+  var TAB_ORDER = { overview: 0, thermal: 1, tuning: 2, diag: 3 };
   var curIdx = 0, baseX = 0, slideTimer = 0, slideListener = null;
 
   function clearSlideWait() {
@@ -2036,6 +2038,10 @@
       } else {
         afterSlide(function () { triggerLoadDiag(true); });
       }
+    } else if (tab === "thermal") {
+      afterSlide(function () {
+        if (state.tab === "thermal") loadGames();
+      });
     } else if (tab === "diag") {
       afterSlide(function () {
         if (state.tab !== "diag") return;
@@ -2701,8 +2707,358 @@
     tryFullscreen();
   }, { passive: true });
 
+
+  // ==================== 集成温控与游戏名单管理 (v1.25.0) ====================
+  state.logSource = "cvchg";
+  state.games = [];
+  state.scannedApps = [];
+  var thFormSynced = false;
+
+  function setSwVal(id, on) {
+    var el = $(id);
+    if (el) el.setAttribute("aria-checked", on ? "true" : "false");
+  }
+  function getSwVal(id) {
+    var el = $(id);
+    return el && el.getAttribute("aria-checked") === "true" ? "1" : "0";
+  }
+
+  function renderThermalStatus(d) {
+    var thPid = parseInt(d.TH_PID, 10) || 0;
+    var lvl = String(d.TH_LEVEL || "0");
+    var stage = String(d.TH_STAGE || "none");
+    var vm = parseInt(d.TH_VENDOR_MOUNTED, 10) || 0;
+    var gn = parseInt(d.TH_GAMES_N, 10) || 0;
+    var hot = d.TH_HOTTEST || "—";
+    var horae = d.TH_HORAE;
+    var thBattRaw = parseInt(d.TH_BATT, 10) || parseInt(d.BATT_TEMP, 10) || 0;
+
+    if ($("pidTh")) $("pidTh").textContent = thPid > 0 ? String(thPid) : "未运行";
+    if ($("diagVendorMounts")) $("diagVendorMounts").textContent = vm + " 个";
+
+    var modeMap = { "0": "系统默认温控", "1": "充电协同快充", "2": "游戏高性能", "3": "游戏过温降档" };
+    var modeText = thPid > 0 ? (modeMap[lvl] || "系统默认温控") : (d.TH_CFG_ENABLE === "0" ? "温控守护已关闭" : "等待守护启动");
+    if ($("thModeText")) $("thModeText").textContent = modeText;
+
+    var stageText = "正常";
+    var cardCls = "miuix-card thermal-hero-card";
+    var dotCls = "th-qs-dot";
+    if (thPid <= 0) {
+      stageText = "未运行";
+    } else if (stage === "full") {
+      stageText = "过温回退";
+      cardCls += " mode-warn";
+      dotCls += " warn";
+    } else if (stage === "soft" || lvl === "3") {
+      stageText = "轻降档";
+      cardCls += " mode-warn";
+      dotCls += " warn";
+    } else if (lvl === "2") {
+      stageText = d.TH_GAME ? ("游戏: " + d.TH_GAME) : "游戏解限";
+      cardCls += " mode-game";
+      dotCls += " game";
+    } else if (lvl === "1") {
+      stageText = "快充协同";
+      cardCls += " mode-charge";
+      dotCls += " ok";
+    } else {
+      dotCls += " ok";
+    }
+
+    var heroCard = document.querySelector(".thermal-hero-card");
+    if (heroCard) heroCard.className = cardCls;
+    if ($("thStageBadge")) $("thStageBadge").textContent = stageText;
+    if ($("thSubText")) {
+      $("thSubText").textContent = thPid > 0
+        ? ("Horae 接管" + (d.TH_CFG_HORAE_ENABLE === "1" ? "已启用" : "已关闭") + " · 厂商热表挂载 " + vm + " 个")
+        : "开启「启用温控与游戏守护」即可激活";
+    }
+    if ($("thBattVal")) $("thBattVal").textContent = thBattRaw > 0 ? (thBattRaw / 10).toFixed(1) : "—";
+    if ($("thSocHotVal")) $("thSocHotVal").textContent = hot;
+    if ($("thHoraeVal")) {
+      $("thHoraeVal").textContent = horae === "0" ? "已禁限流" : (horae === "1" ? "保护回退" : "系统默认");
+    }
+    if ($("thMountVal")) $("thMountVal").textContent = String(vm);
+    if ($("thGamesCountVal")) $("thGamesCountVal").textContent = gn + " 款";
+
+    var dropN = parseInt(d.TH_SOCDN, 10) || 0;
+    var dropBanner = $("thDropBanner");
+    if (dropBanner) {
+      if (dropN > 0 && d.TH_SOCDROP) {
+        dropBanner.hidden = false;
+        dropBanner.textContent = "已自动剔除 " + dropN + " 个恒定/阈值假温区: " + d.TH_SOCDROP;
+      } else {
+        dropBanner.hidden = true;
+      }
+    }
+
+    // 总览页温控快览条同步
+    if ($("ovThDot")) $("ovThDot").className = dotCls;
+    if ($("ovThState")) $("ovThState").textContent = "温控：" + modeText;
+    if ($("ovThMeta")) $("ovThMeta").textContent = "SoC " + hot + " · 热表 " + vm;
+
+    // 同步温控配置表单（用户正在编辑 #tab-thermal 输入框时不覆盖）
+    var activeEl = document.activeElement;
+    var editingThermal = !!(activeEl && $("tab-thermal") && $("tab-thermal").contains(activeEl) && (activeEl.tagName === "INPUT" || activeEl.tagName === "BUTTON"));
+    if (!thFormSynced || !editingThermal) {
+      setSwVal("thEnableSw", d.TH_CFG_ENABLE !== "0");
+      setSwVal("thGameBoostSw", d.TH_CFG_GAME_BOOST !== "0");
+      setSwVal("thChargeBoostSw", d.TH_CFG_CHARGE_BOOST !== "0");
+      setSwVal("thHoraeSw", d.TH_CFG_HORAE_ENABLE !== "0");
+      setSwVal("thSoftFirstSw", d.TH_CFG_PROTECT_SOFT_FIRST !== "0");
+      setSwVal("thSocFilterSw", d.TH_CFG_SOC_FILTER !== "0");
+      setSwVal("thGameChgSw", d.TH_CFG_GAME_WHILE_CHARGING === "1");
+      if ($("inThBattGame") && d.TH_CFG_BATT_LIMIT_GAME) $("inThBattGame").value = d.TH_CFG_BATT_LIMIT_GAME;
+      if ($("inThSocGame") && d.TH_CFG_SOC_LIMIT_GAME) $("inThSocGame").value = d.TH_CFG_SOC_LIMIT_GAME;
+      if ($("inThBattChg") && d.TH_CFG_BATT_LIMIT_CHARGE) $("inThBattChg").value = d.TH_CFG_BATT_LIMIT_CHARGE;
+      if ($("inThSocChg") && d.TH_CFG_SOC_LIMIT_CHARGE) $("inThSocChg").value = d.TH_CFG_SOC_LIMIT_CHARGE;
+      if ($("inThBattHyst") && d.TH_CFG_BATT_HYST) $("inThBattHyst").value = d.TH_CFG_BATT_HYST;
+      if ($("inThHold") && d.TH_CFG_PROTECT_HOLD) $("inThHold").value = d.TH_CFG_PROTECT_HOLD;
+      thFormSynced = true;
+    }
+  }
+
+  async function saveThermalConf() {
+    var args = [
+      "TH_ENABLE=" + getSwVal("thEnableSw"),
+      "TH_GAME_BOOST=" + getSwVal("thGameBoostSw"),
+      "TH_CHARGE_BOOST=" + getSwVal("thChargeBoostSw"),
+      "TH_HORAE_ENABLE=" + getSwVal("thHoraeSw"),
+      "TH_PROTECT_SOFT_FIRST=" + getSwVal("thSoftFirstSw"),
+      "TH_SOC_FILTER=" + getSwVal("thSocFilterSw"),
+      "TH_GAME_WHILE_CHARGING=" + getSwVal("thGameChgSw")
+    ];
+    var numMap = [
+      ["inThBattGame", "TH_BATT_LIMIT_GAME"],
+      ["inThSocGame", "TH_SOC_LIMIT_GAME"],
+      ["inThBattChg", "TH_BATT_LIMIT_CHARGE"],
+      ["inThSocChg", "TH_SOC_LIMIT_CHARGE"],
+      ["inThBattHyst", "TH_BATT_HYST"],
+      ["inThHold", "TH_PROTECT_HOLD"]
+    ];
+    for (var i = 0; i < numMap.length; i++) {
+      var el = $(numMap[i][0]);
+      if (el && el.value !== "") {
+        var iv = parseInt(el.value, 10);
+        if (!isNaN(iv)) args.push(numMap[i][1] + "=" + iv);
+      }
+    }
+    var res = await execAsync(sh("thermal_set_conf " + args.join(" ")));
+    var kv = parseKV(res.out);
+    if (!isCmdOk(res, kv)) {
+      toast(formatCmdError(res, kv, "保存温控配置失败"));
+      return;
+    }
+    toast("温控配置已应用");
+    thFormSynced = false;
+    setTimeout(function () { loadStatus(false); }, 400);
+  }
+
+  async function loadGames() {
+    var res = await execAsync(sh("games_get"));
+    var kv = parseKV(res.out);
+    if (!isCmdOk(res, kv)) return;
+    state.games = String(kv._BODY || "").split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+    renderGames();
+  }
+
+  function renderGames() {
+    var host = $("gameChips");
+    if (!host) return;
+    host.textContent = "";
+    if (!state.games.length) {
+      var tip = document.createElement("div");
+      tip.className = "empty-tip";
+      tip.textContent = "暂无游戏包名，点击下方快捷添加或从已安装应用选择";
+      host.appendChild(tip);
+      return;
+    }
+    for (var i = 0; i < state.games.length; i++) {
+      (function (pkg) {
+        var chip = document.createElement("span");
+        chip.className = "game-chip";
+        var sp = document.createElement("span");
+        sp.textContent = pkg;
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "×";
+        btn.setAttribute("aria-label", "移除 " + pkg);
+        btn.addEventListener("click", function () {
+          removeGamePkg(pkg);
+        });
+        chip.appendChild(sp);
+        chip.appendChild(btn);
+        host.appendChild(chip);
+      })(state.games[i]);
+    }
+  }
+
+  async function persistGames(list) {
+    var clean = [];
+    var seen = {};
+    for (var i = 0; i < list.length; i++) {
+      var p = String(list[i] || "").trim();
+      if (/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/.test(p) && !seen[p]) {
+        seen[p] = true;
+        clean.push(p);
+      }
+    }
+    var argStr = clean.map(function (p) { return "'" + p + "'"; }).join(" ");
+    var res = await execAsync(sh("games_save" + (argStr ? (" " + argStr) : "")));
+    var kv = parseKV(res.out);
+    if (!isCmdOk(res, kv)) {
+      toast(formatCmdError(res, kv, "保存游戏名单失败"));
+      return false;
+    }
+    state.games = clean;
+    renderGames();
+    if ($("thGamesCountVal")) $("thGamesCountVal").textContent = clean.length + " 款";
+    return true;
+  }
+
+  async function addGamePkg(pkg) {
+    pkg = String(pkg || "").trim();
+    if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/.test(pkg)) {
+      toast("包名格式无效，示例: com.tencent.tmgp.sgame");
+      return;
+    }
+    if (state.games.indexOf(pkg) >= 0) {
+      toast("已在名单中: " + pkg);
+      return;
+    }
+    var next = state.games.concat([pkg]);
+    if (await persistGames(next)) toast("已添加: " + pkg);
+  }
+
+  async function removeGamePkg(pkg) {
+    var next = state.games.filter(function (x) { return x !== pkg; });
+    if (await persistGames(next)) toast("已移除: " + pkg);
+  }
+
+  function renderAppsSheet(filter) {
+    var host = $("appsOptions");
+    if (!host) return;
+    host.textContent = "";
+    var kw = String(filter || "").trim().toLowerCase();
+    var list = state.scannedApps.filter(function (p) { return !kw || p.toLowerCase().indexOf(kw) >= 0; });
+    if (!list.length) {
+      var emp = document.createElement("div");
+      emp.className = "empty-tip";
+      emp.style.padding = "18px";
+      emp.textContent = "未找到匹配的应用包名";
+      host.appendChild(emp);
+      return;
+    }
+    for (var i = 0; i < Math.min(list.length, 120); i++) {
+      (function (pkg) {
+        var added = state.games.indexOf(pkg) >= 0;
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "mx-sheet__opt" + (added ? " active" : "");
+        btn.textContent = (added ? "✓ " : "+ ") + pkg;
+        btn.addEventListener("click", async function () {
+          if (state.games.indexOf(pkg) >= 0) await removeGamePkg(pkg);
+          else await addGamePkg(pkg);
+          renderAppsSheet($("appsSearchIn") ? $("appsSearchIn").value : "");
+        });
+        host.appendChild(btn);
+      })(list[i]);
+    }
+  }
+
+  function bindThermalEvents() {
+    onEl("ovThermalStrip", "click", function () { switchTab("thermal"); });
+
+    var thSwIds = ["thEnableSw", "thGameBoostSw", "thChargeBoostSw", "thHoraeSw", "thSoftFirstSw", "thSocFilterSw", "thGameChgSw"];
+    for (var i = 0; i < thSwIds.length; i++) {
+      (function (id) {
+        onEl(id, "click", function () {
+          var el = $(id);
+          if (!el) return;
+          var cur = el.getAttribute("aria-checked") === "true";
+          el.setAttribute("aria-checked", cur ? "false" : "true");
+        });
+      })(thSwIds[i]);
+    }
+
+    onEl("thSaveBtn", "click", function () { saveThermalConf(); });
+    onEl("thResetBtn", "click", function () {
+      openModal("恢复温控默认", "将恢复 thermal.conf 为默认安全配置（不清除游戏名单），确定继续？", async function () {
+        var res = await execAsync(sh("thermal_reset_conf"));
+        var kv = parseKV(res.out);
+        if (!isCmdOk(res, kv)) {
+          toast(formatCmdError(res, kv, "恢复失败"));
+          return;
+        }
+        toast("已恢复温控默认配置");
+        thFormSynced = false;
+        setTimeout(function () { loadStatus(false); }, 400);
+      });
+    });
+
+    onEl("addGameBtn", "click", function () {
+      var inp = $("inGamePkg");
+      if (!inp) return;
+      addGamePkg(inp.value).then(function () { inp.value = ""; });
+    });
+
+    var presetWrap = $("gamePresets");
+    if (presetWrap) {
+      var pBtns = presetWrap.querySelectorAll("[data-pkg]");
+      for (var p = 0; p < pBtns.length; p++) {
+        pBtns[p].addEventListener("click", function () {
+          addGamePkg(this.getAttribute("data-pkg"));
+        });
+      }
+    }
+
+    onEl("scanGamesBtn", "click", async function () {
+      var sheet = $("appsSheet");
+      if (!sheet) return;
+      sheet.hidden = false;
+      if ($("appsOptions")) $("appsOptions").innerHTML = '<div class="empty-tip" style="padding:18px">扫描已安装应用中…</div>';
+      var res = await execAsync(sh("games_scan"));
+      var kv = parseKV(res.out);
+      if (isCmdOk(res, kv)) {
+        state.scannedApps = String(kv._BODY || "").split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+        renderAppsSheet($("appsSearchIn") ? $("appsSearchIn").value : "");
+      } else {
+        if ($("appsOptions")) $("appsOptions").innerHTML = '<div class="empty-tip" style="padding:18px">扫描失败，请手动输入包名</div>';
+      }
+    });
+
+    onEl("appsSearchIn", "input", function () {
+      renderAppsSheet(this.value);
+    });
+
+    var closeAppsEls = document.querySelectorAll("[data-close-apps]");
+    for (var c = 0; c < closeAppsEls.length; c++) {
+      closeAppsEls[c].addEventListener("click", function () {
+        if ($("appsSheet")) $("appsSheet").hidden = true;
+      });
+    }
+
+    // 诊断页双日志源切换 (cvchg.log / thermald.log)
+    var srcBar = $("logSourceBar");
+    if (srcBar) {
+      var sBtns = srcBar.querySelectorAll("[data-logsrc]");
+      for (var s = 0; s < sBtns.length; s++) {
+        sBtns[s].addEventListener("click", function () {
+          for (var k = 0; k < sBtns.length; k++) sBtns[k].classList.remove("active");
+          this.classList.add("active");
+          state.logSource = this.getAttribute("data-logsrc") || "cvchg";
+          if ($("logSourceLabel")) {
+            $("logSourceLabel").textContent = state.logSource === "thermal" ? "thermald.log" : "cvchg.log";
+          }
+          loadLogs();
+        });
+      }
+    }
+  }
+
   initTheme();
   bindEvents();
+  bindThermalEvents();
   bindSwipe();
   loadStatus(true).catch(function () {});
   setInterval(function () {

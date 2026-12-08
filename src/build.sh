@@ -290,7 +290,10 @@ if [ "$DO_PACK" = "1" ]; then
         "$MODPKG/uninstall.sh" \
         "$MODPKG/customize.sh" \
         "$MODPKG/action.sh" \
+        "$MODPKG/lib/thermal_common.sh" \
         "$MODPKG/bin/cvchg.sh" \
+        "$MODPKG/bin/thermald.sh" \
+        "$MODPKG/bin/patch_vendor.sh" \
         "$MODPKG/bin/webui.sh"; do
         [ -f "$shf" ] || { echo "门禁缺失: $shf 不存在，拒绝打包" >&2; exit 1; }
         "$SH_CHECK" -n "$shf"

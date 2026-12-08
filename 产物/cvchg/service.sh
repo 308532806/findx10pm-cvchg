@@ -162,6 +162,31 @@ rotate_log
 
 echo "[$(log_ts)] service start pid=$$ MODDIR=$MODDIR" >> "$LOG"
 
+# 集成温控子系统：二次保障厂商热表挂载，并在开机后拉起 thermald.sh 守护进程
+if [ -f "$MODDIR/lib/thermal_common.sh" ]; then
+    . "$MODDIR/lib/thermal_common.sh"
+fi
+
+start_thermald_if_enabled() {
+    [ -f "$MODDIR/bin/thermald.sh" ] || return 0
+    if command -v th_conf_read >/dev/null 2>&1; then
+        th_conf_read "$MODDIR/thermal.conf"
+        [ "$TH_ENABLE" = "1" ] && th_ensure_vendor_mounts "$MODDIR"
+        if [ "$TH_ENABLE" != "1" ]; then
+            return 0
+        fi
+    fi
+    find_module_pids "$MODDIR"
+    if [ "${TH_PID:-0}" = "0" ]; then
+        if command -v setsid >/dev/null 2>&1; then
+            ( setsid sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
+        else
+            ( sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
+        fi
+        echo "[$(log_ts)] thermald spawned (vendor_mounted=${TH_VENDOR_MOUNTED:-0})" >> "$LOG"
+    fi
+}
+
 apply_protocol_modes() {
     conf_parse_file "$MODDIR/cvchg.conf"
     if ! enforce_protocol_safety; then
@@ -272,6 +297,9 @@ elif [ -f "$MODDIR/bin/cvchg.ko" ]; then
 else
     echo "[$(log_ts)] userspace-only mode (no cvchg.ko in bin/; votable CV + thermal control active)" >> "$LOG"
 fi
+
+# 启动阶段拉起集成温控守护进程（与 cvchg.sh 零冲突协同）
+start_thermald_if_enabled
 
 # 启动阶段确保内核钩子归零（待 cvchg.sh 真正 ENGAGE 时再按配置开启）
 service_clear_hooks

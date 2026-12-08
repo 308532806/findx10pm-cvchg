@@ -1,5 +1,13 @@
 #!/system/bin/sh
 export PATH="/data/adb/ksu/bin:/data/adb/ap/bin:/data/adb/magisk:$PATH"
+# ============================================================================
+# uninstall.sh — 零残留完整卸载清理
+#   1) 终止全部进程 (service.sh / cvchg.sh / charger_wait / thermald.sh)
+#   2) 清除全部内核钩子、shell_back/emul_temp、oplus-votable 强控、恢复 MMI
+#   3) 还原 /proc/shell-temp、game_opt、系统温控服务、Horae 与 wifi_sla 持久属性
+#   4) 精确卸载本模块 bind mount 的厂商配置文件（不误伤分区或其他模块）
+#   5) 清理运行态文件（所有配置与备份均位于 $MODDIR 内，随模块移除零外部残留）
+# ============================================================================
 case "$0" in
     */*) _udir=${0%/*} ;;
     *)   _udir=. ;;
@@ -32,10 +40,7 @@ un_rmmod_cvchg() {
     grep -q '^cvchg ' /proc/modules 2>/dev/null || return 0
     if ! rmmod cvchg 2>/dev/null; then
         sleep 1
-        if ! rmmod cvchg 2>/dev/null; then
-            echo "cvchg uninstall: WARN rmmod cvchg failed (hooks already cleared to 0)" >&2
-            return 1
-        fi
+        rmmod cvchg 2>/dev/null || return 1
     fi
     return 0
 }
@@ -52,7 +57,8 @@ else
     pids=$( { ps -A -o pid,cmdline 2>/dev/null || ps -A -o pid,args 2>/dev/null; } | awk -v md="$MODDIR" '
         index($0, md "/service.sh") ||
         index($0, md "/bin/charger_wait") || $2 == "charger_wait" ||
-        index($0, md "/bin/cvchg.sh") { print $1 }
+        index($0, md "/bin/cvchg.sh") ||
+        index($0, md "/bin/thermald.sh") { print $1 }
     ')
     if [ -n "$pids" ]; then
         kill $pids 2>/dev/null
@@ -78,15 +84,36 @@ else
             break
         fi
     done
-    : "${HT_HOLD_FILE:=$MODDIR/logs/.ht_hold}"
-    rm -f "$HT_HOLD_FILE" "$MODDIR/logs/.ht_hold" 2>/dev/null
+    rm -f "$MODDIR/logs/.ht_hold" 2>/dev/null
+fi
+
+# 还原温控节点、服务、持久属性并精确卸载厂商配置 bind mount
+if [ -f "$MODDIR/lib/thermal_common.sh" ]; then
+    . "$MODDIR/lib/thermal_common.sh"
+    th_restore_system_state "$MODDIR" 1
+    th_unmount_vendor_mounts "$MODDIR"
+else
+    for i in 0 1 2 3 4 5 6 7 8 9; do echo "$i 0" > /proc/shell-temp 2>/dev/null; done
+    [ -e /proc/game_opt/disable_cpufreq_limit ] && echo 0 > /proc/game_opt/disable_cpufreq_limit 2>/dev/null
+    for s in thermal-engine thermal-engine-v2 vendor.thermal-engine thermal_core vendor.thermal-mediatek; do
+        [ "$(getprop "init.svc.$s" 2>/dev/null)" = "stopped" ] && setprop ctl.start "$s" 2>/dev/null
+    done
+    resetprop -p persist.sys.horae.enable 1 2>/dev/null || resetprop persist.sys.horae.enable 1 2>/dev/null || true
+    setprop persist.sys.horae.enable 1 2>/dev/null || true
+    setprop ctl.start horae 2>/dev/null || true
 fi
 
 rm -rf "$MODDIR/logs/.cvchg.lock" \
        "$MODDIR/logs/.service.lock" \
-       "$MODDIR/logs/.conf.lock" 2>/dev/null || true
+       "$MODDIR/logs/.conf.lock" \
+       "$MODDIR/logs/.thermald.lock" 2>/dev/null || true
 rm -f "$MODDIR/logs/.thermal" \
       "$MODDIR/logs/.state" \
+      "$MODDIR/logs/.thermald_state" \
       "$MODDIR/logs/.shell_inject" \
+      "$MODDIR/logs/.vendor_mounts" \
+      "$MODDIR/logs/.thermald_stopped_svcs" \
       "$MODDIR/logs/.thermal.tmp."* \
-      "$MODDIR/logs/.state.tmp."* 2>/dev/null || true
+      "$MODDIR/logs/.state.tmp."* \
+      "$MODDIR/logs/.thermald_state.tmp."* 2>/dev/null || true
+sync 2>/dev/null || true

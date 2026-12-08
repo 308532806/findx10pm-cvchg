@@ -1,10 +1,6 @@
 #!/system/bin/sh
 export PATH="/data/adb/ksu/bin:/data/adb/ap/bin:/data/adb/magisk:$PATH"
-# Boot-early stale state cleanup:
-# - Cold boot resets kernel votables automatically, while soft reboot or pre-service boot
-#   may leave votable forces or stale disk lock/runtime state files behind.
-# - Clears active + handover votables (if ready), restores mmi_charging_enable=1,
-#   and removes stale disk lock/state files before service.sh starts.
+# Boot-early cleanup + Horae early control + vendor thermal table bind-mount
 case "$0" in
     */*) _pdir=${0%/*} ;;
     *)   _pdir=. ;;
@@ -14,7 +10,6 @@ MODDIR=$(cd "$_pdir" 2>/dev/null && pwd)
 
 if [ -f "$MODDIR/lib/common.sh" ]; then
     . "$MODDIR/lib/common.sh"
-    # 先清理软重启/异常重启残留的旧实例，避免下方清锁后与残留 service.sh 并发双开
     command -v kill_module_procs >/dev/null 2>&1 && kill_module_procs all "$MODDIR"
     clear_all_forces
     command -v plc_force_buck_clear >/dev/null 2>&1 && plc_force_buck_clear
@@ -42,17 +37,37 @@ else
             break
         fi
     done
-    : "${HT_HOLD_FILE:=$MODDIR/logs/.ht_hold}"
-    rm -f "$HT_HOLD_FILE" "$MODDIR/logs/.ht_hold" 2>/dev/null
+    rm -f "$MODDIR/logs/.ht_hold" 2>/dev/null
 fi
 
 rm -rf "$MODDIR/logs/.cvchg.lock" \
        "$MODDIR/logs/.service.lock" \
        "$MODDIR/logs/.conf.lock" \
+       "$MODDIR/logs/.thermald.lock" \
        "$MODDIR/logs"/.*.lock.stale.* 2>/dev/null
 rm -f "$MODDIR/logs/.thermal" \
       "$MODDIR/logs/.state" \
+      "$MODDIR/logs/.thermald_state" \
       "$MODDIR/logs/.shell_inject" \
       "$MODDIR/logs/.thermal.tmp."* \
-      "$MODDIR/logs/.state.tmp."* 2>/dev/null
+      "$MODDIR/logs/.state.tmp."* \
+      "$MODDIR/logs/.thermald_state.tmp."* 2>/dev/null
+
+# 集成温控早期接管：在 system_server 启动前按配置压制 Horae 并挂载厂商充电热表
+if [ -f "$MODDIR/lib/thermal_common.sh" ]; then
+    . "$MODDIR/lib/thermal_common.sh"
+    th_conf_read "$MODDIR/thermal.conf"
+    if [ "$TH_ENABLE" = "1" ] && [ "$TH_HORAE_ENABLE" = "1" ]; then
+        resetprop "$TH_HORAE_PROP" 0 2>/dev/null || true
+        setprop "$TH_HORAE_PROP" 0 2>/dev/null || true
+        setprop ctl.stop "$TH_HORAE_SVC" 2>/dev/null || true
+    else
+        resetprop "$TH_HORAE_PROP" 1 2>/dev/null || true
+        setprop "$TH_HORAE_PROP" 1 2>/dev/null || true
+    fi
+    if [ "$TH_ENABLE" = "1" ]; then
+        th_ensure_vendor_mounts "$MODDIR"
+    fi
+fi
+
 exit 0

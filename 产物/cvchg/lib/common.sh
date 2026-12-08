@@ -1188,23 +1188,25 @@ EOF
     return $rc
 }
 
-# Usage: find_module_pids [moddir] -> sets SVC_PID ZW_PID CW_PID (0 if absent)
+# Usage: find_module_pids [moddir] -> sets SVC_PID ZW_PID CW_PID TH_PID (0 if absent)
 find_module_pids() {
     local md=${1:-$MODDIR} pvals
-    SVC_PID=0; ZW_PID=0; CW_PID=0
+    SVC_PID=0; ZW_PID=0; CW_PID=0; TH_PID=0
     pvals=$( { ps -A -o pid,cmdline 2>/dev/null || ps -A -o pid,args 2>/dev/null; } | awk -v md="$md" '
-        BEGIN { s=0; z=0; c=0 }
-        index($0, md "/service.sh")                              && s==0 { s=$1 }
-        index($0, md "/bin/cvchg.sh")                            && z==0 { z=$1 }
-        (index($0, md "/bin/charger_wait") || $2 == "charger_wait") && c==0 { c=$1 }
-        END { printf "%s|%s|%s\n", s, z, c }
+        BEGIN { s=0; z=0; c=0; t=0 }
+        index($0, md "/service.sh")                                  && s==0 { s=$1 }
+        index($0, md "/bin/cvchg.sh")                                && z==0 { z=$1 }
+        (index($0, md "/bin/charger_wait") || $2 == "charger_wait")  && c==0 { c=$1 }
+        index($0, md "/bin/thermald.sh")                             && t==0 { t=$1 }
+        END { printf "%s|%s|%s|%s\n", s, z, c, t }
     ')
-    IFS='|' read -r SVC_PID ZW_PID CW_PID <<EOF
+    IFS='|' read -r SVC_PID ZW_PID CW_PID TH_PID <<EOF
 $pvals
 EOF
     is_num "$SVC_PID" || SVC_PID=0
     is_num "$ZW_PID" || ZW_PID=0
     is_num "$CW_PID" || CW_PID=0
+    is_num "$TH_PID" || TH_PID=0
 }
 
 # Usage: kill_module_procs <all|children> [moddir]
@@ -1214,7 +1216,7 @@ kill_module_procs() {
     for sig in TERM KILL; do
         pids=$( { ps -A -o pid,cmdline 2>/dev/null || ps -A -o pid,args 2>/dev/null; } | awk -v md="$md" -v sc="$scope" -v self="$$" '
             $1 == self { next }
-            index($0, md "/bin/cvchg.sh") || index($0, md "/bin/charger_wait") || $2 == "charger_wait" { print $1; next }
+            index($0, md "/bin/cvchg.sh") || index($0, md "/bin/charger_wait") || $2 == "charger_wait" || index($0, md "/bin/thermald.sh") { print $1; next }
             sc == "all" && index($0, md "/service.sh") { print $1 }
         ')
         [ -n "$pids" ] || return 0
@@ -1224,9 +1226,9 @@ kill_module_procs() {
         while [ "$i" -lt 15 ]; do
             find_module_pids "$md"
             if [ "$scope" = "children" ]; then
-                [ "$ZW_PID" = "0" ] && [ "$CW_PID" = "0" ] && return 0
+                [ "$ZW_PID" = "0" ] && [ "$CW_PID" = "0" ] && [ "$TH_PID" = "0" ] && return 0
             else
-                [ "$SVC_PID" = "0" ] && [ "$ZW_PID" = "0" ] && [ "$CW_PID" = "0" ] && return 0
+                [ "$SVC_PID" = "0" ] && [ "$ZW_PID" = "0" ] && [ "$CW_PID" = "0" ] && [ "$TH_PID" = "0" ] && return 0
             fi
             i=$((i + 1))
             sleep 0.2 2>/dev/null || sleep 1
