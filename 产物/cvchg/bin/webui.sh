@@ -1315,7 +1315,18 @@ EOF
     fi
     read_num_val "$ADP"; adp_pw=$_rv
     read_num_val "$CPA"; cpa_pw=$_rv
-    conf_parse_file "$CONF"
+    CELL_SERIES=1; CAP_MAX=7300; PPS_CAP_MAX=5000; ENGAGE_MAX_TEMP=500; ENGAGE_RESUME_TEMP=480
+    if [ -r "$CONF" ]; then
+        while IFS='=' read -r sk sv || [ -n "$sk" ]; do
+            case "$sk" in
+                CELL_SERIES)        is_num "$sv" && CELL_SERIES=$sv ;;
+                CAP_MAX)            is_num "$sv" && CAP_MAX=$sv ;;
+                PPS_CAP_MAX)        is_num "$sv" && PPS_CAP_MAX=$sv ;;
+                ENGAGE_MAX_TEMP)    is_num "$sv" && ENGAGE_MAX_TEMP=$sv ;;
+                ENGAGE_RESUME_TEMP) is_num "$sv" && ENGAGE_RESUME_TEMP=$sv ;;
+            esac
+        done < "$CONF"
+    fi
     cap_for_proto "$chgtype" "$adp_pw" "$cpa_pw" "$CAP_MAX" "$PPS_CAP_MAX" || true
     dyn_cap=${_proto_cap:-0}
 

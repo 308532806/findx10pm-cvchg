@@ -557,6 +557,10 @@ usage_tick() {
         fi
     fi
 
+    # NTP 校时时钟回拨自愈：防止开机早期墙上时钟回退导致计时归零卡住
+    [ "$U_UNPLUG_TS" -gt "$now" ] && U_UNPLUG_TS=$now
+    [ "$U_FULL_TS" -gt "$now" ] && U_FULL_TS=$now
+
     # 计算当前离电使用秒数（插电时冻结显示当前累计值）
     USE_UNPLUG_SEC=0
     USE_FULL_SEC=0

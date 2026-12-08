@@ -1410,70 +1410,6 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
 /* ============================================================================
    v1.25.1 原生极简配色与集成温控界面样式（克制无渐变，贴近原生系统设置）
    ============================================================================ */
-:root {
-  --mx-bg: #f4f5f7;
-  --mx-surface: #ffffff;
-  --mx-surface-2: #f1f3f6;
-  --mx-surface-3: #e6e9ef;
-  --mx-border: rgba(15, 23, 42, 0.06);
-  --mx-divider: rgba(15, 23, 42, 0.06);
-  --mx-primary: #2563eb;
-  --mx-primary-press: #1d4ed8;
-  --mx-primary-tint: rgba(37, 99, 235, 0.09);
-  --mx-primary-text: #1d4ed8;
-  --mx-green: #16a34a;
-  --mx-green-tint: rgba(22, 163, 74, 0.10);
-  --mx-amber: #d97706;
-  --mx-amber-tint: rgba(217, 119, 6, 0.11);
-  --mx-red: #dc2626;
-  --mx-red-tint: rgba(220, 38, 38, 0.09);
-  --mx-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.035);
-  --mx-shadow-float: 0 6px 20px rgba(15, 23, 42, 0.09);
-  --radius-card: 18px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --mx-bg: #09090b;
-    --mx-surface: #161618;
-    --mx-surface-2: #202024;
-    --mx-surface-3: #2a2a30;
-    --mx-border: rgba(255, 255, 255, 0.07);
-    --mx-divider: rgba(255, 255, 255, 0.07);
-    --mx-primary: #3b82f6;
-    --mx-primary-press: #2563eb;
-    --mx-primary-tint: rgba(59, 130, 246, 0.15);
-    --mx-primary-text: #60a5fa;
-    --mx-green: #22c55e;
-    --mx-green-tint: rgba(34, 197, 94, 0.14);
-    --mx-amber: #f59e0b;
-    --mx-amber-tint: rgba(245, 158, 11, 0.14);
-    --mx-red: #ef4444;
-    --mx-red-tint: rgba(239, 68, 68, 0.14);
-    --mx-nav-bg: rgba(22, 22, 24, 0.92);
-  }
-}
-
-:root[data-theme="dark"] {
-  --mx-bg: #09090b;
-  --mx-surface: #161618;
-  --mx-surface-2: #202024;
-  --mx-surface-3: #2a2a30;
-  --mx-border: rgba(255, 255, 255, 0.07);
-  --mx-divider: rgba(255, 255, 255, 0.07);
-  --mx-primary: #3b82f6;
-  --mx-primary-press: #2563eb;
-  --mx-primary-tint: rgba(59, 130, 246, 0.15);
-  --mx-primary-text: #60a5fa;
-  --mx-green: #22c55e;
-  --mx-green-tint: rgba(34, 197, 94, 0.14);
-  --mx-amber: #f59e0b;
-  --mx-amber-tint: rgba(245, 158, 11, 0.14);
-  --mx-red: #ef4444;
-  --mx-red-tint: rgba(239, 68, 68, 0.14);
-  --mx-nav-bg: rgba(22, 22, 24, 0.92);
-}
-
 .hero-card,
 .thermal-hero-card {
   background: var(--mx-surface);
@@ -1716,55 +1652,6 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
 /* ============================================================================
    v1.25.5 配色精细化与自定义刷新控件样式（ColorOS 17 原生克制质感）
    ============================================================================ */
-:root {
-  --mx-bg: #f2f4f7;
-  --mx-surface: #ffffff;
-  --mx-surface-2: #eef1f6;
-  --mx-surface-3: #e3e7ef;
-  --mx-text: #111827;
-  --mx-text-sec: rgba(17, 24, 39, 0.56);
-  --mx-text-muted: rgba(17, 24, 39, 0.36);
-  --mx-primary: #1a6dff;
-  --mx-primary-press: #1558d6;
-  --mx-primary-tint: rgba(26, 109, 255, 0.10);
-  --mx-primary-text: #1558d6;
-  --mx-green: #12a150;
-  --mx-green-tint: rgba(18, 161, 80, 0.11);
-  --mx-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.02);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --mx-bg: #07080a;
-    --mx-surface: #141519;
-    --mx-surface-2: #1d1f26;
-    --mx-surface-3: #272a34;
-    --mx-text: #f3f4f6;
-    --mx-primary: #4c8dff;
-    --mx-primary-press: #3578f0;
-    --mx-primary-tint: rgba(76, 141, 255, 0.16);
-    --mx-primary-text: #74a7ff;
-    --mx-green: #22c55e;
-    --mx-green-tint: rgba(34, 197, 94, 0.15);
-    --mx-nav-bg: rgba(20, 21, 25, 0.90);
-  }
-}
-
-:root[data-theme="dark"] {
-  --mx-bg: #07080a;
-  --mx-surface: #141519;
-  --mx-surface-2: #1d1f26;
-  --mx-surface-3: #272a34;
-  --mx-text: #f3f4f6;
-  --mx-primary: #4c8dff;
-  --mx-primary-press: #3578f0;
-  --mx-primary-tint: rgba(76, 141, 255, 0.16);
-  --mx-primary-text: #74a7ff;
-  --mx-green: #22c55e;
-  --mx-green-tint: rgba(34, 197, 94, 0.15);
-  --mx-nav-bg: rgba(20, 21, 25, 0.90);
-}
-
 .miuix-card {
   margin-bottom: 10px;
 }
@@ -2048,86 +1935,6 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
 /* ============================================================================
    v1.26.3 全局与全子标签配色精修（克制高级灰白 / OLED 石墨黑 + 蓝宝石语义色）
    ============================================================================ */
-:root {
-  --mx-bg: #f3f4f6;
-  --mx-surface: #ffffff;
-  --mx-surface-2: #f7f8fa;
-  --mx-surface-3: #e9ecf1;
-  --mx-text: #101828;
-  --mx-text-sec: rgba(16, 24, 40, 0.58);
-  --mx-text-muted: rgba(16, 24, 40, 0.36);
-  --mx-border: rgba(16, 24, 40, 0.06);
-  --mx-divider: rgba(16, 24, 40, 0.06);
-  --mx-primary: #1668e3;
-  --mx-primary-press: #1256bd;
-  --mx-primary-tint: rgba(22, 104, 227, 0.09);
-  --mx-primary-text: #1256bd;
-  --mx-green: #0f9d58;
-  --mx-green-tint: rgba(15, 157, 88, 0.10);
-  --mx-amber: #d97706;
-  --mx-amber-tint: rgba(217, 119, 6, 0.10);
-  --mx-red: #dc2626;
-  --mx-red-tint: rgba(220, 38, 38, 0.09);
-  --mx-nav-bg: rgba(255, 255, 255, 0.88);
-  --mx-nav-border: rgba(16, 24, 40, 0.07);
-  --mx-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 16px -4px rgba(16, 24, 40, 0.03);
-  --mx-shadow-float: 0 8px 24px -4px rgba(16, 24, 40, 0.12);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --mx-bg: #060709;
-    --mx-surface: #121317;
-    --mx-surface-2: #1a1c22;
-    --mx-surface-3: #252832;
-    --mx-text: #f3f4f6;
-    --mx-text-sec: rgba(243, 244, 246, 0.58);
-    --mx-text-muted: rgba(243, 244, 246, 0.36);
-    --mx-border: rgba(255, 255, 255, 0.075);
-    --mx-divider: rgba(255, 255, 255, 0.065);
-    --mx-primary: #4e91ff;
-    --mx-primary-press: #3a7eed;
-    --mx-primary-tint: rgba(78, 145, 255, 0.15);
-    --mx-primary-text: #7cb0ff;
-    --mx-green: #2dd47a;
-    --mx-green-tint: rgba(45, 212, 122, 0.14);
-    --mx-amber: #fbbf24;
-    --mx-amber-tint: rgba(251, 191, 36, 0.14);
-    --mx-red: #f87171;
-    --mx-red-tint: rgba(248, 113, 113, 0.14);
-    --mx-nav-bg: rgba(18, 19, 23, 0.88);
-    --mx-nav-border: rgba(255, 255, 255, 0.085);
-    --mx-shadow-card: none;
-    --mx-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.62);
-  }
-}
-
-:root[data-theme="dark"] {
-  --mx-bg: #060709;
-  --mx-surface: #121317;
-  --mx-surface-2: #1a1c22;
-  --mx-surface-3: #252832;
-  --mx-text: #f3f4f6;
-  --mx-text-sec: rgba(243, 244, 246, 0.58);
-  --mx-text-muted: rgba(243, 244, 246, 0.36);
-  --mx-border: rgba(255, 255, 255, 0.075);
-  --mx-divider: rgba(255, 255, 255, 0.065);
-  --mx-primary: #4e91ff;
-  --mx-primary-press: #3a7eed;
-  --mx-primary-tint: rgba(78, 145, 255, 0.15);
-  --mx-primary-text: #7cb0ff;
-  --mx-green: #2dd47a;
-  --mx-green-tint: rgba(45, 212, 122, 0.14);
-  --mx-amber: #fbbf24;
-  --mx-amber-tint: rgba(251, 191, 36, 0.14);
-  --mx-red: #f87171;
-  --mx-red-tint: rgba(248, 113, 113, 0.14);
-  --mx-nav-bg: rgba(18, 19, 23, 0.88);
-  --mx-nav-border: rgba(255, 255, 255, 0.085);
-  --mx-shadow-card: none;
-  --mx-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.62);
-}
-
 /* 顶部图标与分段器精致化 */
 .app-icon {
   border-radius: 11px;
@@ -2457,4 +2264,49 @@ html[data-theme="dark"] #themeBtn .ico-moon { display: block; }
   height: 1px;
   background: var(--mx-divider);
   margin: 12px 0;
+}
+
+/* ============================================================================
+   v1.27.2 曲线标题栏紧凑图标按钮 & ColorOS 17 悬浮保存栏统一圆角
+   ============================================================================ */
+.mini-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--mx-border);
+  background: var(--mx-surface-2);
+  color: var(--mx-text-sec);
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  flex: none;
+  transition: transform 0.12s ease, background 0.14s ease, color 0.14s ease;
+}
+.mini-icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.mini-icon-btn:active:not(:disabled) {
+  transform: scale(0.92);
+  background: var(--mx-primary-tint);
+  color: var(--mx-primary-text);
+}
+.mini-icon-btn.danger {
+  color: var(--mx-red);
+}
+.mini-icon-btn.danger:active:not(:disabled) {
+  background: var(--mx-red-tint);
+}
+.mini-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.save-bar {
+  border-radius: 22px !important;
+  border: 1px solid var(--mx-nav-border) !important;
+  background: var(--mx-nav-bg) !important;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
 }

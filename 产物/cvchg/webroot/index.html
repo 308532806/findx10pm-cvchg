@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>恒压充电与温控整合版 · Find X10 PM</title>
+  <script>try{var _t=localStorage.getItem("cvchg_theme");if(_t==="light"||_t==="dark")document.documentElement.setAttribute("data-theme",_t);}catch(e){}</script>
   <!-- 首帧底色防白闪：早于外部样式表声明亮/暗背景 -->
   <style>
     html { height: 100%; background: #f7f7f7; }
@@ -13,7 +14,7 @@
     body { margin: 0; height: 100%; overflow: hidden; }
   </style>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=63">
+  <link rel="stylesheet" href="style.css?v=64">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -177,8 +178,12 @@
           </div>
           <div class="head-btns">
             <button type="button" id="csvPollSel" class="rate-pill" aria-label="选择曲线刷新频率" title="选择曲线自动刷新间隔"><span>5s</span><i class="rate-chev">▾</i></button>
-            <button class="text-btn danger" id="deleteCsvBtn" type="button">删除</button>
-            <button class="text-btn" id="exportCsvBtn" type="button">导出</button>
+            <button class="mini-icon-btn" id="exportCsvBtn" type="button" title="导出到 Download" aria-label="导出记录">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            </button>
+            <button class="mini-icon-btn danger" id="deleteCsvBtn" type="button" title="删除当前会话" aria-label="删除记录">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
+            </button>
           </div>
         </div>
         <div class="csv-toolbar">
@@ -1004,6 +1009,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=63"></script>
+  <script src="app.js?v=64"></script>
 </body>
 </html>
