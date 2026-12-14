@@ -5,7 +5,7 @@
 # 零冲突原则：绝不触碰 /proc/oplus-votable/* 与 thermal_zone*/emul_temp
 # ============================================================================
 
-TH_CONF_VER_DEF=1
+TH_CONF_VER_DEF=2
 
 TH_DEF_ENABLE=1
 TH_DEF_GAME_BOOST=1
@@ -14,11 +14,12 @@ TH_DEF_GAME_WHILE_CHARGING=0
 TH_DEF_HORAE_ENABLE=1
 TH_DEF_PROTECT_SOFT_FIRST=1
 TH_DEF_SOC_FILTER=1
+TH_DEF_DIAG_TRACE=0
 TH_DEF_BATT_LIMIT_GAME=50
 TH_DEF_BATT_LIMIT_CHARGE=48
 TH_DEF_BATT_HYST=4
 TH_DEF_SOC_LIMIT_GAME=100
-TH_DEF_SOC_LIMIT_CHARGE=92
+TH_DEF_SOC_LIMIT_CHARGE=100
 TH_DEF_SOC_HYST=8
 TH_DEF_PROTECT_HITS=3
 TH_DEF_RELEASE_HITS=6
@@ -65,6 +66,7 @@ th_conf_defaults() {
     TH_HORAE_ENABLE=$TH_DEF_HORAE_ENABLE
     TH_PROTECT_SOFT_FIRST=$TH_DEF_PROTECT_SOFT_FIRST
     TH_SOC_FILTER=$TH_DEF_SOC_FILTER
+    TH_DIAG_TRACE=$TH_DEF_DIAG_TRACE
     TH_BATT_LIMIT_GAME=$TH_DEF_BATT_LIMIT_GAME
     TH_BATT_LIMIT_CHARGE=$TH_DEF_BATT_LIMIT_CHARGE
     TH_BATT_HYST=$TH_DEF_BATT_HYST
@@ -80,11 +82,15 @@ th_conf_defaults() {
 }
 
 th_conf_read() {
+    local _orig_ver=""
+    TH_CONF_MIGRATED=0
     _TH_SRC="$1"
     if [ ! -r "$_TH_SRC" ]; then
         th_conf_defaults
         return 0
     fi
+    _orig_ver=$(_th_raw TH_CONF_VER)
+    case "$_orig_ver" in ''|*[!0-9]*) _orig_ver=1 ;; esac
     TH_CONF_VER=$TH_CONF_VER_DEF
     TH_ENABLE=$(_th_bool TH_ENABLE "$TH_DEF_ENABLE")
     TH_GAME_BOOST=$(_th_bool TH_GAME_BOOST "$TH_DEF_GAME_BOOST")
@@ -93,6 +99,7 @@ th_conf_read() {
     TH_HORAE_ENABLE=$(_th_bool TH_HORAE_ENABLE "$TH_DEF_HORAE_ENABLE")
     TH_PROTECT_SOFT_FIRST=$(_th_bool TH_PROTECT_SOFT_FIRST "$TH_DEF_PROTECT_SOFT_FIRST")
     TH_SOC_FILTER=$(_th_bool TH_SOC_FILTER "$TH_DEF_SOC_FILTER")
+    TH_DIAG_TRACE=$(_th_bool TH_DIAG_TRACE "$TH_DEF_DIAG_TRACE")
     TH_BATT_LIMIT_GAME=$(_th_num TH_BATT_LIMIT_GAME "$TH_DEF_BATT_LIMIT_GAME" 35 55)
     TH_BATT_LIMIT_CHARGE=$(_th_num TH_BATT_LIMIT_CHARGE "$TH_DEF_BATT_LIMIT_CHARGE" 35 55)
     TH_BATT_HYST=$(_th_num TH_BATT_HYST "$TH_DEF_BATT_HYST" 1 20)
@@ -105,6 +112,11 @@ th_conf_read() {
     TH_SOC_MIN_VALID=$(_th_num TH_SOC_MIN_VALID "$TH_DEF_SOC_MIN_VALID" 5 60)
     TH_LOG_MAX_LINES=$(_th_num TH_LOG_MAX_LINES "$TH_DEF_LOG_MAX_LINES" 20 1000)
     TH_SOC_IGNORE=$(_th_raw TH_SOC_IGNORE | sed -e 's/[^A-Za-z0-9_,-]//g')
+    # 配置版本迁移 (v1 -> v2)：旧默认充电 SoC 阈值 92℃ 易被 MT6995 瞬时毛刺误触导致快充掉压，平滑迁至 100℃
+    if [ "$_orig_ver" -lt 2 ] && [ "$TH_SOC_LIMIT_CHARGE" = "92" ]; then
+        TH_SOC_LIMIT_CHARGE=$TH_DEF_SOC_LIMIT_CHARGE
+        TH_CONF_MIGRATED=1
+    fi
 }
 
 th_conf_emit() {
@@ -123,6 +135,7 @@ TH_GAME_WHILE_CHARGING=$TH_GAME_WHILE_CHARGING
 TH_HORAE_ENABLE=$TH_HORAE_ENABLE
 TH_PROTECT_SOFT_FIRST=$TH_PROTECT_SOFT_FIRST
 TH_SOC_FILTER=$TH_SOC_FILTER
+TH_DIAG_TRACE=$TH_DIAG_TRACE
 
 # ---- 过温保护阈值 (°C) ----
 # 充电保护默认 48°C：高于 cvchg 默认目标温 45°C 留足 PI 调节余量，低于 50°C 硬退回线
@@ -270,4 +283,32 @@ th_restore_system_state() {
         setprop ctl.start "$TH_HORAE_SVC" 2>/dev/null || true
     fi
     return 0
+}
+
+# 优先通过 busybox sh 启动 thermald.sh（RSS ~700KB vs /system/bin/sh ~3.7MB），无 busybox 时安全回退
+th_spawn_thermald() {
+    local md=${1:-$MODDIR} _bb="" _use_bb=""
+    [ -f "$md/bin/thermald.sh" ] || return 1
+    for _bb in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
+        if [ -x "$_bb" ]; then
+            _use_bb="$_bb"
+            break
+        fi
+    done
+    if [ -z "$_use_bb" ] && command -v busybox >/dev/null 2>&1; then
+        _use_bb=$(command -v busybox)
+    fi
+    if [ -n "$_use_bb" ]; then
+        if command -v setsid >/dev/null 2>&1; then
+            ( setsid "$_use_bb" sh "$md/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
+        else
+            ( "$_use_bb" sh "$md/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
+        fi
+    else
+        if command -v setsid >/dev/null 2>&1; then
+            ( setsid sh "$md/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
+        else
+            ( sh "$md/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
+        fi
+    fi
 }

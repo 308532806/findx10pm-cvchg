@@ -111,6 +111,8 @@ rm -f "$MODDIR/logs/.thermal" \
       "$MODDIR/logs/.state" \
       "$MODDIR/logs/.thermald_state" \
       "$MODDIR/logs/.usage_stats" \
+      "$MODDIR/logs/diag_trace.log" \
+      "$MODDIR/logs/diag_trace.log.tmp.*" \
       "$MODDIR/logs/.usage_stats.tmp."* \
       "$MODDIR/logs/.shell_inject" \
       "$MODDIR/logs/.vendor_mounts" \

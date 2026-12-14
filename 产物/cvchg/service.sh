@@ -178,7 +178,9 @@ start_thermald_if_enabled() {
     fi
     find_module_pids "$MODDIR"
     if [ "${TH_PID:-0}" = "0" ]; then
-        if command -v setsid >/dev/null 2>&1; then
+        if command -v th_spawn_thermald >/dev/null 2>&1; then
+            th_spawn_thermald "$MODDIR"
+        elif command -v setsid >/dev/null 2>&1; then
             ( setsid sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
         else
             ( sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
@@ -377,7 +379,16 @@ while true; do
     find_module_pids "$MODDIR"
     [ "${TH_PID:-0}" != "0" ] && kill -USR1 "$TH_PID" 2>/dev/null || true
     echo "[$(log_ts)] charger online -> start cvchg" >> "$LOG"
-    sh "$MODDIR/bin/cvchg.sh" >> "$LOG" 2>&1
+    _cv_bb=""
+    for _b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
+        [ -x "$_b" ] && { _cv_bb="$_b"; break; }
+    done
+    [ -z "$_cv_bb" ] && command -v busybox >/dev/null 2>&1 && _cv_bb=$(command -v busybox)
+    if [ -n "$_cv_bb" ]; then
+        "$_cv_bb" sh "$MODDIR/bin/cvchg.sh" >> "$LOG" 2>&1
+    else
+        sh "$MODDIR/bin/cvchg.sh" >> "$LOG" 2>&1
+    fi
     rc=$?
     if [ "$rc" -eq 42 ] || cvchg_is_running; then
         echo "[$(log_ts)] cvchg already running (rc=$rc) -> skip post-exit cleanup" >> "$LOG"

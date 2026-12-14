@@ -2807,6 +2807,32 @@
       if (await loadLogs()) toast("日志已刷新");
     });
 
+    onEl("clearDiagTraceBtn", "click", async function () {
+      if (state.busy) return;
+      setBusy(true);
+      try {
+        var rClr = await execAsync(sh("clear_diag_trace"));
+        var kClr = parseKV(rClr.out);
+        if (isCmdOk(rClr, kClr)) {
+          toast("已清空运行采样记录");
+          loadStatus(true);
+        } else {
+          toast(formatCmdError(rClr, kClr, "清空失败"));
+        }
+      } finally { setBusy(false); }
+    });
+
+    onEl("exportDiagBundleBtn", "click", async function () {
+      if (state.busy) return;
+      setBusy(true);
+      try {
+        toast("正在打包完整诊断报告…");
+        var rExp = await execAsync(sh("export diag_bundle"), 25000);
+        var kExp = parseKV(rExp.out);
+        toast(isCmdOk(rExp, kExp) ? ("诊断报告已导出: " + kExp.PATH) : formatCmdError(rExp, kExp, "导出失败"));
+      } finally { setBusy(false); }
+    });
+
     onEl("exportLogBtn", "click", async function () {
       if (state.busy) return;
       setBusy(true);
@@ -2951,6 +2977,12 @@
       setSwVal("thHoraeSw", d.TH_CFG_HORAE_ENABLE !== "0");
       setSwVal("thSoftFirstSw", d.TH_CFG_PROTECT_SOFT_FIRST !== "0");
       setSwVal("thSocFilterSw", d.TH_CFG_SOC_FILTER !== "0");
+      var traceOn = d.TH_CFG_DIAG_TRACE === "1";
+      setSwVal("diagTraceSw", traceOn);
+      if ($("diagTraceHint")) {
+        var trCnt = parseInt(d.DIAG_TRACE_ROWS, 10) || 0;
+        $("diagTraceHint").textContent = (traceOn ? "记录中 · " : "已关闭 · ") + "零额外唤醒（已记录 " + trCnt + " 条）";
+      }
       setSwVal("thGameChgSw", d.TH_CFG_GAME_WHILE_CHARGING === "1");
       if ($("inThBattGame") && d.TH_CFG_BATT_LIMIT_GAME) $("inThBattGame").value = d.TH_CFG_BATT_LIMIT_GAME;
       if ($("inThSocGame") && d.TH_CFG_SOC_LIMIT_GAME) $("inThSocGame").value = d.TH_CFG_SOC_LIMIT_GAME;
@@ -2970,6 +3002,7 @@
       "TH_HORAE_ENABLE=" + getSwVal("thHoraeSw"),
       "TH_PROTECT_SOFT_FIRST=" + getSwVal("thSoftFirstSw"),
       "TH_SOC_FILTER=" + getSwVal("thSocFilterSw"),
+      "TH_DIAG_TRACE=" + getSwVal("diagTraceSw"),
       "TH_GAME_WHILE_CHARGING=" + getSwVal("thGameChgSw")
     ];
     var numMap = [
@@ -3142,7 +3175,8 @@
       ["thHoraeSw", "TH_HORAE_ENABLE"],
       ["thSoftFirstSw", "TH_PROTECT_SOFT_FIRST"],
       ["thSocFilterSw", "TH_SOC_FILTER"],
-      ["thGameChgSw", "TH_GAME_WHILE_CHARGING"]
+      ["thGameChgSw", "TH_GAME_WHILE_CHARGING"],
+      ["diagTraceSw", "TH_DIAG_TRACE"]
     ];
     for (var i = 0; i < thSwKeyMap.length; i++) {
       (function (id, key) {

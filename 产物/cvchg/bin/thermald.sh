@@ -30,6 +30,7 @@ STOPPED_FILE="$LOGDIR/.thermald_stopped_svcs"
 LOCKD="$LOGDIR/.thermald.lock"
 STATE_FILE="$LOGDIR/.thermald_state"
 USAGE_FILE="$LOGDIR/.usage_stats"
+TRACE_FILE="$LOGDIR/diag_trace.log"
 BATT_CAP="/sys/class/power_supply/battery/capacity"
 
 BATT_STATUS="/sys/class/power_supply/battery/status"
@@ -394,6 +395,21 @@ camera_active() {
     return 1
 }
 
+# 0-fork 满电待机判定：status=Full，或 SOC>=98 且 cvchg 已进入 done_full 交还涓流
+is_charge_full_idle() {
+    [ "$1" = "Full" ] && return 0
+    [ "${CUR_SOC:-0}" -ge 98 ] || return 1
+    [ -r "$LOGDIR/.state" ] || return 1
+    local _sk _sv
+    while IFS='=' read -r _sk _sv || [ -n "$_sk" ]; do
+        if [ "$_sk" = "PHASE" ]; then
+            [ "$_sv" = "done_full" ] && return 0
+            return 1
+        fi
+    done < "$LOGDIR/.state"
+    return 1
+}
+
 # 0-fork 插电检测
 is_plugged() {
     local _onf
@@ -433,15 +449,25 @@ stop_thermal_svcs() {
 }
 
 start_thermal_svcs() {
-    local s
-    [ -s "$STOPPED_FILE" ] || return 0
-    while IFS= read -r s || [ -n "$s" ]; do
-        [ -n "$s" ] || continue
-        if [ "$(getprop "init.svc.$s" 2>/dev/null)" != "running" ]; then
+    local s _st _done=""
+    if [ -s "$STOPPED_FILE" ]; then
+        while IFS= read -r s || [ -n "$s" ]; do
+            [ -n "$s" ] || continue
+            _st=$(getprop "init.svc.$s" 2>/dev/null)
+            if [ -n "$_st" ] && [ "$_st" != "running" ]; then
+                setprop ctl.start "$s" 2>/dev/null && th_log "已恢复温控服务: $s"
+            fi
+            _done="$_done $s "
+        done < "$STOPPED_FILE"
+        : > "$STOPPED_FILE"
+    fi
+    # 兜底：若模块重启/升级后 .thermald_stopped_svcs 为空，仍确保被停用的受管温控服务回到 running
+    for s in $TH_THERMAL_SVCS; do
+        case "$_done" in *" $s "*) continue ;; esac
+        if [ "$(getprop "init.svc.$s" 2>/dev/null)" = "stopped" ]; then
             setprop ctl.start "$s" 2>/dev/null && th_log "已恢复温控服务: $s"
         fi
-    done < "$STOPPED_FILE"
-    : > "$STOPPED_FILE"
+    done
 }
 
 enforce_horae_off() {
@@ -610,6 +636,188 @@ usage_tick() {
     fi
 }
 
+
+# ---- 零额外唤醒：按需记录真机运行采样（仅在 TH_DIAG_TRACE=1 时生效） ----
+TRACE_LAST_TS=0
+TRACE_PREV_SIG=""
+TRACE_WRITES=0
+TRACE_HDR="ts,plugged,scr,soc,vbat_mv,ibat_ma,chgtype,batt_t,shell_t,soc_t,th_lvl,prot,game,cv_phase,cv_tgt,cv_ceil,use_full_s,sot_full_s"
+SHELL_TZ_FILE=""
+_SHELL_TZ_PROBED=0
+BLOG_HEAD_FILE=""
+BLOG_CONTENT_FILE=""
+_BLOG_PROBED=0
+_BLOG_I_VBAT=0
+_BLOG_I_IBAT=0
+_BLOG_I_SHELL=0
+_BLOG_I_CT=0
+
+_probe_shell_tz() {
+    [ "$_SHELL_TZ_PROBED" = "1" ] && return 0
+    _SHELL_TZ_PROBED=1
+    local z
+    for z in /sys/class/thermal/thermal_zone*; do
+        [ -r "$z/type" ] || continue
+        if read_line "$z/type" && [ "$_r" = "shell_back" ] && [ -r "$z/temp" ]; then
+            SHELL_TZ_FILE="$z/temp"
+            return 0
+        fi
+    done
+}
+
+# 0-fork 缓存 oplus_chg battery_log_head 列号（兼容 PMX110 上 current_now=0 / chg_type 为空）
+_probe_blog_cols() {
+    [ "$_BLOG_PROBED" = "1" ] && return 0
+    _BLOG_PROBED=1
+    local d _hdr _i=0 _col _rest
+    for d in /sys/devices/virtual/oplus_chg/battery /sys/class/oplus_chg/battery; do
+        if [ -r "$d/battery_log_head" ] && [ -r "$d/battery_log_content" ]; then
+            BLOG_HEAD_FILE="$d/battery_log_head"
+            BLOG_CONTENT_FILE="$d/battery_log_content"
+            break
+        fi
+    done
+    [ -n "$BLOG_HEAD_FILE" ] || return 1
+    read_line "$BLOG_HEAD_FILE" || return 1
+    _rest="$_r,"
+    while [ -n "$_rest" ]; do
+        _col=${_rest%%,*}
+        _rest=${_rest#*,}
+        _i=$((_i + 1))
+        case "$_col" in
+            vbat_mv)     _BLOG_I_VBAT=$_i ;;
+            ibat_ma)     _BLOG_I_IBAT=$_i ;;
+            shell_temp)  _BLOG_I_SHELL=$_i ;;
+            charge_type) _BLOG_I_CT=$_i ;;
+        esac
+    done
+}
+
+_read_blog_diag() {
+    _bd_vb="" ; _bd_ib="" ; _bd_sh="" ; _bd_ct=""
+    _probe_blog_cols
+    [ -n "$BLOG_CONTENT_FILE" ] || return 1
+    read_line "$BLOG_CONTENT_FILE" || return 1
+    local _i=0 _col _rest="$_r,"
+    while [ -n "$_rest" ]; do
+        _col=${_rest%%,*}
+        _rest=${_rest#*,}
+        _i=$((_i + 1))
+        [ "$_i" = "$_BLOG_I_VBAT" ]  && _bd_vb=$_col
+        [ "$_i" = "$_BLOG_I_IBAT" ]  && _bd_ib=$_col
+        [ "$_i" = "$_BLOG_I_SHELL" ] && _bd_sh=$_col
+        [ "$_i" = "$_BLOG_I_CT" ]    && _bd_ct=$_col
+    done
+    return 0
+}
+
+diag_trace_tick() {
+    [ "${TH_DIAG_TRACE:-0}" = "1" ] || return 0
+    local now=$1 plg=$2 scr=$3
+    local sig="${plg}|${scr}|${LEVEL}|${PROTECT}|${CUR_GAME}"
+    local min_int=60
+    [ "$scr" = "0" ] && [ "$plg" = "0" ] && min_int=300
+    if [ "$sig" = "$TRACE_PREV_SIG" ] && [ $((now - TRACE_LAST_TS)) -lt "$min_int" ]; then
+        return 0
+    fi
+    TRACE_PREV_SIG=$sig
+    TRACE_LAST_TS=$now
+
+    # 0-fork 优先从 oplus battery_log_content 读取真实单芯电压/电流/壳温/协议，sysfs 作兜底
+    local vb=0 ib=0 sh_t=0 ct="-" _f
+    if _read_blog_diag; then
+        case "$_bd_vb" in ''|*[!0-9]*) ;; *) vb=$_bd_vb ;; esac
+        case "$_bd_ib" in ''|*[!0-9-]*|*-?*-*|-) ;; *) ib=$_bd_ib ;; esac
+        case "$_bd_sh" in ''|*[!0-9-]*) ;; *)
+            sh_t=$_bd_sh
+            [ "$sh_t" -gt 1000 ] && sh_t=$((sh_t / 100))
+            ;;
+        esac
+        if [ "$plg" = "1" ] && [ -n "$_bd_ct" ] && [ "$_bd_ct" != "Unknown" ] && [ "$_bd_ct" != "None" ]; then
+            case "$_bd_ct" in
+                1)  ct="SDP" ;;
+                2)  ct="DCP" ;;
+                3)  ct="CDP" ;;
+                4)  ct="VOOC" ;;
+                5)  ct="SVOOC" ;;
+                6)  ct="QC" ;;
+                7)  ct="PD" ;;
+                10) ct="PPS" ;;
+                15) ct="UFCS" ;;
+                *)  ct=$_bd_ct ;;
+            esac
+        fi
+    fi
+    if [ "$vb" -eq 0 ] && read_line /sys/class/power_supply/battery/voltage_now; then
+        case "$_r" in ''|*[!0-9]*) ;; *)
+            vb=$_r
+            [ "$vb" -gt 100000 ] && vb=$((vb / 1000))
+            ;;
+        esac
+    fi
+    if [ "$ib" = "0" ] && read_line /sys/class/power_supply/battery/current_now; then
+        case "$_r" in
+            ''|*[!0-9-]*|*-?*-*|-) ;;
+            -*)
+                ib=${_r#-}
+                [ "$ib" -gt 100000 ] && ib=$((ib / 1000))
+                ib="-$ib"
+                ;;
+            *)
+                ib=$_r
+                [ "$ib" -gt 100000 ] && ib=$((ib / 1000))
+                ;;
+        esac
+    fi
+    if [ "$sh_t" -eq 0 ]; then
+        _probe_shell_tz
+        if [ -n "$SHELL_TZ_FILE" ] && read_line "$SHELL_TZ_FILE"; then
+            case "$_r" in ''|*[!0-9]*) ;; *)
+                sh_t=$_r
+                [ "$sh_t" -gt 1000 ] && sh_t=$((sh_t / 100))
+                ;;
+            esac
+        fi
+    fi
+    if [ "$plg" = "1" ] && [ "$ct" = "-" ]; then
+        for _f in /sys/devices/virtual/oplus_chg/usb/chg_type /sys/class/oplus_chg/usb/chg_type; do
+            if read_line "$_f" && [ -n "$_r" ]; then ct=$_r; break; fi
+        done
+    fi
+
+    local cv_ph="idle" cv_tgt=0 cv_ceil=0 _sk _sv
+    if [ "$plg" = "1" ] && [ -r "$LOGDIR/.state" ]; then
+        while IFS='=' read -r _sk _sv || [ -n "$_sk" ]; do
+            case "$_sk" in
+                PHASE)      cv_ph=$_sv ;;
+                TARGET_MA)  cv_tgt=$_sv ;;
+                CEILING_MA) cv_ceil=$_sv ;;
+            esac
+        done < "$LOGDIR/.state"
+    fi
+
+    # 若表头版本升级或文件为空，写入最新表头
+    local _cur_hdr=""
+    [ -s "$TRACE_FILE" ] && read_line "$TRACE_FILE" && _cur_hdr=$_r
+    if [ "$_cur_hdr" != "$TRACE_HDR" ]; then
+        printf '%s\n' "$TRACE_HDR" > "$TRACE_FILE" 2>/dev/null
+    fi
+    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
+        "$now" "$plg" "$scr" "${CUR_SOC:-0}" "$vb" "$ib" "$ct" \
+        "${ST_BATT:-0}" "$sh_t" "${ST_SOC:-0}" \
+        "${LEVEL:-0}" "${PROTECT:-0}" "${CUR_GAME:--}" "$cv_ph" "$cv_tgt" "$cv_ceil" \
+        "${USE_FULL_SEC:-0}" "${U_FULL_SOT:-0}" >> "$TRACE_FILE" 2>/dev/null
+    TRACE_WRITES=$((TRACE_WRITES + 1))
+    if [ $((TRACE_WRITES % 50)) -eq 0 ]; then
+        local _lc
+        _lc=$(wc -l < "$TRACE_FILE" 2>/dev/null || echo 0)
+        case "$_lc" in ''|*[!0-9]*) _lc=0 ;; esac
+        if [ "$_lc" -gt 1600 ]; then
+            { head -n 1 "$TRACE_FILE"; tail -n 1200 "$TRACE_FILE"; } > "$TRACE_FILE.tmp.$$" 2>/dev/null && mv -f "$TRACE_FILE.tmp.$$" "$TRACE_FILE" 2>/dev/null || rm -f "$TRACE_FILE.tmp.$$" 2>/dev/null
+        fi
+    fi
+}
+
 write_state() {
     local now=$1 stage="none" _dn _drop_n=0 _x tmp="$STATE_FILE.tmp.$$"
     if [ "$PROTECT" -eq 2 ]; then stage="full"
@@ -666,6 +874,9 @@ trap cleanup_exit TERM INT HUP EXIT
 # ================= 初始化 =================
 ensure_th_conf
 th_conf_read "$CONF"
+if [ "${TH_CONF_MIGRATED:-0}" = "1" ]; then
+    th_conf_write_atomic "$CONF" 2>/dev/null && th_log "配置已平滑升级(v1->v2): 充电 SoC 保护线 92℃ -> ${TH_SOC_LIMIT_CHARGE}℃（防瞬时毛刺误触）"
+fi
 read_games
 read_camera
 detect_backlight || true
@@ -747,6 +958,7 @@ while :; do
             ST_BATT="${SNAP_BATT:-0}"
             write_state "$now"
         fi
+        diag_trace_tick "$now" 0 0
         nap 15
         continue
     fi
@@ -771,8 +983,13 @@ while :; do
             fi
         fi
     fi
+    chg_full_idle=0
     if [ "$want" = "0" ] && [ "$TH_CHARGE_BOOST" = "1" ] && [ "$plugged" = "1" ]; then
-        want=1
+        if is_charge_full_idle "$stat"; then
+            chg_full_idle=1
+        else
+            want=1
+        fi
     fi
 
     cam_now=0
@@ -811,13 +1028,18 @@ while :; do
             th_log "电池温度读取失败，安全起见回退系统默认温控"
         fi
     else
-        over=0
-        [ "$bt" -ge $((LIM_B * 10)) ] && over=1
-        [ "$st" -ge $((LIM_S * 1000)) ] && over=1
+        over_batt=0; over_soc=0; over=0; _need_over=$TH_PROTECT_HITS
+        [ "$bt" -ge $((LIM_B * 10)) ] && over_batt=1
+        [ "$st" -ge $((LIM_S * 1000)) ] && over_soc=1
+        [ "$over_batt" -eq 1 ] || [ "$over_soc" -eq 1 ] && over=1
+        # 充电态仅 SoC 瞬时越线且电池温度安全(<45℃)时，加倍连续命中防抖，避免 MT6995 短毛刺掀翻快充引起 BUS_DROP
+        if [ "$raw_want" = "1" ] && [ "$over_batt" -eq 0 ] && [ "$over_soc" -eq 1 ] && [ "$bt" -lt 450 ]; then
+            _need_over=$((TH_PROTECT_HITS * 2))
+        fi
         if [ "$over" -eq 1 ]; then
             UNDER_HITS=0
             OVER_HITS=$((OVER_HITS + 1))
-            if [ "$PROTECT" -eq 0 ] && [ "$OVER_HITS" -ge "$TH_PROTECT_HITS" ]; then
+            if [ "$PROTECT" -eq 0 ] && [ "$OVER_HITS" -ge "$_need_over" ]; then
                 PROTECT_SINCE=$now; STATE_DIRTY=1
                 if [ "$TH_PROTECT_SOFT_FIRST" = "1" ] && [ "$raw_want" = "2" ]; then
                     PROTECT=1
@@ -861,6 +1083,7 @@ while :; do
     note=""; CUR_GAME=""
     [ "$want" = "2" ] && [ "$PROTECT" -eq 0 ] && { note="[$game]"; CUR_GAME="$game"; }
     [ "$cam_now" = "1" ] && note="(相机前台保护)"
+    [ "$chg_full_idle" = "1" ] && [ "$LEVEL" -gt 0 ] && note="(满电待机)"
     [ "$PROTECT" -eq 1 ] && note="(过温轻降档)"
     [ "$PROTECT" -eq 2 ] && note="(过温保护)"
     apply_level "$lvl" "$note"
@@ -905,9 +1128,13 @@ while :; do
         write_state "$now"
     fi
 
+    diag_trace_tick "$now" "$plugged" "$_scr_now"
+
     if [ "$raw_want" -gt 0 ] || [ "$PROTECT" -ne 0 ] || [ "$cam_now" = "1" ]; then
         nap 2
+    elif [ "$chg_full_idle" = "1" ] && [ "$_scr_now" = "0" ]; then
+        nap 15
     else
-        nap 5
+        nap 8
     fi
 done

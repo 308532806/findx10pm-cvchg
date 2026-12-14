@@ -14,7 +14,7 @@
     body { margin: 0; height: 100%; overflow: hidden; }
   </style>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=70">
+  <link rel="stylesheet" href="style.css?v=71">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -841,6 +841,26 @@
       <section class="miuix-card">
         <div class="card-head">
           <div>
+            <h2>运行采样与诊断报告</h2>
+            <p id="diagTraceHint">已关闭 · 零额外唤醒（已记录 0 条）</p>
+          </div>
+        </div>
+        <div class="miuix-row">
+          <div class="row-text">
+            <strong>自动记录运行状况</strong>
+            <small>搭便车记录电压/电流/壳温/温控/过温切换，导出含进程占用与温区全貌</small>
+          </div>
+          <button type="button" class="miuix-switch" id="diagTraceSw" role="switch" aria-checked="false" aria-label="自动记录运行状况"><span></span></button>
+        </div>
+        <div class="th-actions-row" style="margin-top:10px">
+          <button class="miuix-btn neutral small" id="clearDiagTraceBtn" type="button">清空采样</button>
+          <button class="miuix-btn primary small" id="exportDiagBundleBtn" type="button">一键导出诊断报告</button>
+        </div>
+      </section>
+
+      <section class="miuix-card">
+        <div class="card-head">
+          <div>
             <h2>运行日志</h2>
             <p id="logSourceLabel">cvchg.log</p>
           </div>
@@ -1010,6 +1030,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=70"></script>
+  <script src="app.js?v=71"></script>
 </body>
 </html>

@@ -542,38 +542,94 @@ cap_from_power() {
 }
 
 # Parse battery_log_head + battery_log_content into global $_blog (18 pipe-separated fields)
+# 0-fork 列号缓存优化：首次扫描一次 battery_log_head 缓存 18 个列索引，后续每拍零 awk / 零子进程
+_BL_CACHED_HEAD=""
+_BL_I_VBAT=0; _BL_I_IBAT=0; _BL_I_UISOC=0; _BL_I_BSOC=0; _BL_I_BTEMP=0; _BL_I_STEMP=0
+_BL_I_WON=0;  _BL_I_CTYPE=0; _BL_I_VBUS=0; _BL_I_IBUS=0; _BL_I_FV=0;    _BL_I_FCC=0
+_BL_I_ICL=0;  _BL_I_MMI=0;   _BL_I_BRM=0;  _BL_I_BFCC=0; _BL_I_BSOH=0;  _BL_I_AID=0
+_BL_MAX_IDX=0
+_BL_CR=$(printf '\r')
+
+_bl_init_cols() {
+    local _hdr="" _rest _col _i=0
+    _BL_I_VBAT=0; _BL_I_IBAT=0; _BL_I_UISOC=0; _BL_I_BSOC=0; _BL_I_BTEMP=0; _BL_I_STEMP=0
+    _BL_I_WON=0;  _BL_I_CTYPE=0; _BL_I_VBUS=0; _BL_I_IBUS=0; _BL_I_FV=0;    _BL_I_FCC=0
+    _BL_I_ICL=0;  _BL_I_MMI=0;   _BL_I_BRM=0;  _BL_I_BFCC=0; _BL_I_BSOH=0;  _BL_I_AID=0
+    _BL_MAX_IDX=0
+    IFS= read -r _hdr < "$HEADFILE" 2>/dev/null || [ -n "$_hdr" ] || return 1
+    _hdr=${_hdr%"$_BL_CR"}
+    _rest="$_hdr,"
+    while [ -n "$_rest" ]; do
+        _col=${_rest%%,*}
+        _rest=${_rest#*,}
+        _i=$((_i + 1))
+        trim_str "$_col"; _col=$_ts
+        case "$_col" in
+            vbat_mv)       _BL_I_VBAT=$_i;  _BL_MAX_IDX=$_i ;;
+            ibat_ma)       _BL_I_IBAT=$_i;  _BL_MAX_IDX=$_i ;;
+            ui_soc)        _BL_I_UISOC=$_i; _BL_MAX_IDX=$_i ;;
+            batt_soc)      _BL_I_BSOC=$_i;  _BL_MAX_IDX=$_i ;;
+            batt_temp)     _BL_I_BTEMP=$_i; _BL_MAX_IDX=$_i ;;
+            shell_temp)    _BL_I_STEMP=$_i; _BL_MAX_IDX=$_i ;;
+            wired_online)  _BL_I_WON=$_i;   _BL_MAX_IDX=$_i ;;
+            charge_type)   _BL_I_CTYPE=$_i; _BL_MAX_IDX=$_i ;;
+            wired_vbus_mv) _BL_I_VBUS=$_i;  _BL_MAX_IDX=$_i ;;
+            wired_ibus_ma) _BL_I_IBUS=$_i;  _BL_MAX_IDX=$_i ;;
+            fv_mv)         _BL_I_FV=$_i;    _BL_MAX_IDX=$_i ;;
+            fcc_ma)        _BL_I_FCC=$_i;   _BL_MAX_IDX=$_i ;;
+            wired_icl_ma)  _BL_I_ICL=$_i;   _BL_MAX_IDX=$_i ;;
+            mmi_chg)       _BL_I_MMI=$_i;   _BL_MAX_IDX=$_i ;;
+            batt_rm)       _BL_I_BRM=$_i;   _BL_MAX_IDX=$_i ;;
+            batt_fcc)      _BL_I_BFCC=$_i;  _BL_MAX_IDX=$_i ;;
+            batt_soh)      _BL_I_BSOH=$_i;  _BL_MAX_IDX=$_i ;;
+            adapter_id)    _BL_I_AID=$_i;   _BL_MAX_IDX=$_i ;;
+        esac
+    done
+    [ "$_BL_MAX_IDX" -gt 0 ] || return 1
+    _BL_CACHED_HEAD="$HEADFILE"
+    return 0
+}
+
 read_battery_log() {
+    local _line="" _rest _col _i=0
+    local _f1="" _f2="" _f3="" _f4="" _f5="" _f6="" _f7="" _f8="" _f9=""
+    local _f10="" _f11="" _f12="" _f13="" _f14="" _f15="" _f16="" _f17="" _f18=""
     _blog=""
-    [ -f "$HEADFILE" ] && [ -f "$CONTENTFILE" ] || return 1
-    _blog=$(awk -F, '
-        function col(name,   idx, v) {
-            idx = h[name]
-            if (idx > 0 && idx <= NF) {
-                v = $idx
-                gsub(/\r|[[:space:]]/, "", v)
-                return v
-            }
-            return ""
-        }
-        NR == FNR {
-            for (i = 1; i <= NF; i++) {
-                k = $i
-                gsub(/\r|[[:space:]]/, "", k)
-                if (k != "") h[k] = i
-            }
-            next
-        }
-        NF > 0 {
-            printf "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n",
-                col("vbat_mv"), col("ibat_ma"), col("ui_soc"), col("batt_soc"),
-                col("batt_temp"), col("shell_temp"), col("wired_online"), col("charge_type"),
-                col("wired_vbus_mv"), col("wired_ibus_ma"), col("fv_mv"), col("fcc_ma"),
-                col("wired_icl_ma"), col("mmi_chg"), col("batt_rm"), col("batt_fcc"),
-                col("batt_soh"), col("adapter_id")
-            exit
-        }
-    ' "$HEADFILE" "$CONTENTFILE" 2>/dev/null)
-    [ -n "$_blog" ] || return 1
+    [ -r "$HEADFILE" ] && [ -r "$CONTENTFILE" ] || return 1
+    if [ "$_BL_CACHED_HEAD" != "$HEADFILE" ] || [ "$_BL_MAX_IDX" -eq 0 ]; then
+        _bl_init_cols || return 1
+    fi
+    IFS= read -r _line < "$CONTENTFILE" 2>/dev/null || [ -n "$_line" ] || return 1
+    [ -n "$_line" ] || return 1
+    _line=${_line%"$_BL_CR"}
+    _rest="$_line,"
+    while [ -n "$_rest" ]; do
+        _col=${_rest%%,*}
+        _rest=${_rest#*,}
+        _i=$((_i + 1))
+        if [ "$_i" = "$_BL_I_VBAT" ]; then trim_str "$_col"; _f1=$_ts
+        elif [ "$_i" = "$_BL_I_IBAT" ]; then trim_str "$_col"; _f2=$_ts
+        elif [ "$_i" = "$_BL_I_UISOC" ]; then trim_str "$_col"; _f3=$_ts
+        elif [ "$_i" = "$_BL_I_BSOC" ]; then trim_str "$_col"; _f4=$_ts
+        elif [ "$_i" = "$_BL_I_BTEMP" ]; then trim_str "$_col"; _f5=$_ts
+        elif [ "$_i" = "$_BL_I_STEMP" ]; then trim_str "$_col"; _f6=$_ts
+        elif [ "$_i" = "$_BL_I_WON" ]; then trim_str "$_col"; _f7=$_ts
+        elif [ "$_i" = "$_BL_I_CTYPE" ]; then trim_str "$_col"; _f8=$_ts
+        elif [ "$_i" = "$_BL_I_VBUS" ]; then trim_str "$_col"; _f9=$_ts
+        elif [ "$_i" = "$_BL_I_IBUS" ]; then trim_str "$_col"; _f10=$_ts
+        elif [ "$_i" = "$_BL_I_FV" ]; then trim_str "$_col"; _f11=$_ts
+        elif [ "$_i" = "$_BL_I_FCC" ]; then trim_str "$_col"; _f12=$_ts
+        elif [ "$_i" = "$_BL_I_ICL" ]; then trim_str "$_col"; _f13=$_ts
+        elif [ "$_i" = "$_BL_I_MMI" ]; then trim_str "$_col"; _f14=$_ts
+        elif [ "$_i" = "$_BL_I_BRM" ]; then trim_str "$_col"; _f15=$_ts
+        elif [ "$_i" = "$_BL_I_BFCC" ]; then trim_str "$_col"; _f16=$_ts
+        elif [ "$_i" = "$_BL_I_BSOH" ]; then trim_str "$_col"; _f17=$_ts
+        elif [ "$_i" = "$_BL_I_AID" ]; then trim_str "$_col"; _f18=$_ts
+        fi
+        [ "$_i" -ge "$_BL_MAX_IDX" ] && break
+    done
+    _blog="${_f1}|${_f2}|${_f3}|${_f4}|${_f5}|${_f6}|${_f7}|${_f8}|${_f9}|${_f10}|${_f11}|${_f12}|${_f13}|${_f14}|${_f15}|${_f16}|${_f17}|${_f18}"
+    [ "$_blog" != "|||||||||||||||||" ] || { _blog=""; return 1; }
     return 0
 }
 
@@ -1207,6 +1263,16 @@ EOF
     is_num "$ZW_PID" || ZW_PID=0
     is_num "$CW_PID" || CW_PID=0
     is_num "$TH_PID" || TH_PID=0
+    # 优先采用锁文件中的 thermald 主进程 PID，避免 PID 回绕时误抓到 nap 短命子进程
+    if [ -r "$md/logs/.thermald.lock/pid" ]; then
+        local _lpid=""
+        read_val "$md/logs/.thermald.lock/pid"; _lpid=$_rv
+        if is_num "$_lpid" && [ "$_lpid" -gt 1 ] && kill -0 "$_lpid" 2>/dev/null; then
+            if [ ! -r "/proc/$_lpid/cmdline" ] || tr '\0' ' ' < "/proc/$_lpid/cmdline" 2>/dev/null | grep -q 'thermald\.sh'; then
+                TH_PID=$_lpid
+            fi
+        fi
+    fi
 }
 
 # Usage: kill_module_procs <all|children> [moddir]

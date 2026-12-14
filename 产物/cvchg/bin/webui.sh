@@ -601,11 +601,19 @@ EOF
     echo "TH_CFG_HORAE_ENABLE=${TH_HORAE_ENABLE:-1}"
     echo "TH_CFG_PROTECT_SOFT_FIRST=${TH_PROTECT_SOFT_FIRST:-1}"
     echo "TH_CFG_SOC_FILTER=${TH_SOC_FILTER:-1}"
+    echo "TH_CFG_DIAG_TRACE=${TH_DIAG_TRACE:-0}"
+    local _tr_rows=0
+    if [ -r "$LOGDIR/diag_trace.log" ]; then
+        _tr_rows=$(wc -l < "$LOGDIR/diag_trace.log" 2>/dev/null || echo 0)
+        trim_str "$_tr_rows"; _tr_rows=${_ts%%[[:space:]]*}
+        if is_num "$_tr_rows" && [ "$_tr_rows" -gt 0 ]; then _tr_rows=$((_tr_rows - 1)); else _tr_rows=0; fi
+    fi
+    echo "DIAG_TRACE_ROWS=$_tr_rows"
     echo "TH_CFG_BATT_LIMIT_GAME=${TH_BATT_LIMIT_GAME:-50}"
     echo "TH_CFG_BATT_LIMIT_CHARGE=${TH_BATT_LIMIT_CHARGE:-48}"
     echo "TH_CFG_BATT_HYST=${TH_BATT_HYST:-4}"
     echo "TH_CFG_SOC_LIMIT_GAME=${TH_SOC_LIMIT_GAME:-100}"
-    echo "TH_CFG_SOC_LIMIT_CHARGE=${TH_SOC_LIMIT_CHARGE:-92}"
+    echo "TH_CFG_SOC_LIMIT_CHARGE=${TH_SOC_LIMIT_CHARGE:-100}"
     echo "TH_CFG_SOC_HYST=${TH_SOC_HYST:-8}"
     echo "TH_CFG_PROTECT_HITS=${TH_PROTECT_HITS:-3}"
     echo "TH_CFG_RELEASE_HITS=${TH_RELEASE_HITS:-6}"
@@ -1022,6 +1030,7 @@ cmd_thermal_set_conf() {
             TH_HORAE_ENABLE)        case "$v" in 0|1) TH_HORAE_ENABLE=$v ;; esac ;;
             TH_PROTECT_SOFT_FIRST)  case "$v" in 0|1) TH_PROTECT_SOFT_FIRST=$v ;; esac ;;
             TH_SOC_FILTER)          case "$v" in 0|1) TH_SOC_FILTER=$v ;; esac ;;
+            TH_DIAG_TRACE)          case "$v" in 0|1) TH_DIAG_TRACE=$v ;; esac ;;
             TH_BATT_LIMIT_GAME)     is_num "$v" && [ "$v" -ge 35 ] && [ "$v" -le 55 ] && TH_BATT_LIMIT_GAME=$v ;;
             TH_BATT_LIMIT_CHARGE)   is_num "$v" && [ "$v" -ge 35 ] && [ "$v" -le 55 ] && TH_BATT_LIMIT_CHARGE=$v ;;
             TH_BATT_HYST)           is_num "$v" && [ "$v" -ge 1 ]  && [ "$v" -le 20 ] && TH_BATT_HYST=$v ;;
@@ -1037,11 +1046,7 @@ cmd_thermal_set_conf() {
     find_module_pids "$MODDIR"
     if [ "$TH_ENABLE" = "1" ] && [ "${TH_PID:-0}" = "0" ] && [ -f "$MODDIR/bin/thermald.sh" ]; then
         th_ensure_vendor_mounts "$MODDIR"
-        if command -v setsid >/dev/null 2>&1; then
-            ( setsid sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
-        else
-            ( sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
-        fi
+        th_spawn_thermald "$MODDIR"
     elif [ "${TH_PID:-0}" != "0" ]; then
         kill -USR1 "$TH_PID" 2>/dev/null || true
     fi
@@ -1055,11 +1060,7 @@ cmd_thermal_reset_conf() {
     th_conf_write_atomic "$TH_CONF" || { printf 'RESULT=err\nCODE=write_failed\n'; return 1; }
     find_module_pids "$MODDIR"
     if [ "${TH_PID:-0}" = "0" ] && [ -f "$MODDIR/bin/thermald.sh" ]; then
-        if command -v setsid >/dev/null 2>&1; then
-            ( setsid sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
-        else
-            ( sh "$MODDIR/bin/thermald.sh" >/dev/null 2>&1 </dev/null & ) 2>/dev/null
-        fi
+        th_spawn_thermald "$MODDIR"
     fi
     printf 'RESULT=ok\nCODE=ok\n'
 }
@@ -1292,6 +1293,91 @@ cmd_export() {
         local out="$dstdir/$arg"
         cp -f "$src" "$out" 2>/dev/null || { printf 'RESULT=err\nCODE=copy_failed\nERR=copy_failed\n'; return 1; }
         printf 'RESULT=ok\nPATH=%s\n' "$out"
+    elif [ "$kind" = "diag_bundle" ]; then
+        local out="$dstdir/diag-report-$(date +%Y%m%d-%H%M%S).txt"
+        {
+            printf '=== MODULE & DEVICE ===\n'
+            printf 'EXPORT_TIME=%s\n' "$(date '+%F %T')"
+            printf 'UPTIME=%s\n' "$(cat /proc/uptime 2>/dev/null)"
+            printf 'UNAME=%s\n' "$(uname -a 2>/dev/null)"
+            printf 'MODEL=%s | DEVICE=%s | BUILD=%s\n' "$(getprop ro.product.model 2>/dev/null)" "$(getprop ro.product.device 2>/dev/null)" "$(getprop ro.build.display.id 2>/dev/null)"
+            [ -r "$MODDIR/module.prop" ] && cat "$MODDIR/module.prop"
+
+            printf '\n=== MODULE PROCESS CPU & MEM ===\n'
+            { ps -A -o pid,ppid,pcpu,time,rss,args 2>/dev/null || ps -A -o pid,ppid,rss,args 2>/dev/null; } | awk -v md="$MODDIR" '
+                NR==1 || index($0, md) || index($0, "charger_wait") || index($0, "cvchg.sh") || index($0, "thermald.sh") { print }
+            '
+
+            printf '\n=== INSTALLED MODULES (NAME/VER ONLY) ===\n'
+            local _md _mid _mver _mdis
+            for _md in /data/adb/modules/*; do
+                [ -d "$_md" ] && [ -r "$_md/module.prop" ] || continue
+                _mid=$(sed -n 's/^id=//p' "$_md/module.prop" 2>/dev/null | head -n 1 | tr -d '\r')
+                _mver=$(sed -n 's/^version=//p' "$_md/module.prop" 2>/dev/null | head -n 1 | tr -d '\r')
+                _mdis="enabled"
+                [ -f "$_md/disable" ] && _mdis="disabled"
+                printf '%s | %s | %s\n' "${_mid:-${_md##*/}}" "${_mver:-?}" "$_mdis"
+            done
+
+            printf '\n=== VENDOR MOUNTS & THERMAL SERVICES ===\n'
+            printf 'persist.sys.horae.enable=%s\n' "$(getprop persist.sys.horae.enable 2>/dev/null)"
+            printf 'game_opt.disable_cpufreq_limit=%s\n' "$(cat /proc/game_opt/disable_cpufreq_limit 2>/dev/null || echo NA)"
+            local _svc
+            for _svc in horae thermal-engine thermal-engine-v2 vendor.thermal-engine thermal_core vendor.thermal-mediatek; do
+                printf 'svc.%s=%s\n' "$_svc" "$(getprop "init.svc.$_svc" 2>/dev/null || echo NA)"
+            done
+            printf 'vendor_mounts_list:\n'
+            [ -r "$LOGDIR/.vendor_mounts" ] && cat "$LOGDIR/.vendor_mounts" 2>/dev/null || echo "(无)"
+
+            printf '\n=== THERMAL ZONES SNAPSHOT ===\n'
+            local _tz _tzt _tzv
+            for _tz in /sys/class/thermal/thermal_zone*; do
+                [ -r "$_tz/type" ] || continue
+                _tzt=$(cat "$_tz/type" 2>/dev/null | tr -d '\r\n')
+                _tzv=$(cat "$_tz/temp" 2>/dev/null | tr -d '\r\n')
+                printf '%s | %s | %s\n' "${_tz##*/}" "$_tzt" "$_tzv"
+            done
+
+            printf '\n=== LIVE STATUS ===\n'
+            cmd_status
+
+            printf '\n=== VOTABLE & MMI NODES ===\n'
+            emit_nodes_body
+
+            printf '\n=== CVCHG.CONF ===\n'
+            [ -r "$CONF" ] && grep -vE '^[[:space:]]*(#|$)' "$CONF" 2>/dev/null
+            printf '\n=== THERMAL.CONF ===\n'
+            [ -r "$TH_CONF" ] && grep -vE '^[[:space:]]*(#|$)' "$TH_CONF" 2>/dev/null
+            printf '\n=== GAMES.CONF ===\n'
+            [ -r "$TH_GAMES" ] && grep -vE '^[[:space:]]*(#|$)' "$TH_GAMES" 2>/dev/null
+
+            printf '\n=== DIAG TRACE (LAST 600) ===\n'
+            if [ -r "$LOGDIR/diag_trace.log" ]; then
+                head -n 1 "$LOGDIR/diag_trace.log" 2>/dev/null
+                tail -n +2 "$LOGDIR/diag_trace.log" 2>/dev/null | tail -n 600
+            else
+                echo "(暂无采样记录)"
+            fi
+
+            printf '\n=== CVCHG.LOG (LAST 150) ===\n'
+            [ -r "$LOGFILE" ] && tail -n 150 "$LOGFILE" 2>/dev/null || echo "(无)"
+            printf '\n=== THERMALD.LOG (LAST 150) ===\n'
+            [ -r "$TH_LOGFILE" ] && tail -n 150 "$TH_LOGFILE" 2>/dev/null || echo "(无)"
+
+            local _cidx=0 _cf
+            for _cf in $(ls -1t "$LOGDIR"/cvchg-run-*.csv "$LOGDIR"/cvchg-run-*.csv.gz 2>/dev/null | head -n 3); do
+                [ -f "$_cf" ] || continue
+                _cidx=$((_cidx + 1))
+                if [ "$_cidx" -eq 1 ]; then
+                    printf '\n=== LATEST CSV FULL SUMMARY #1 (%s) ===\n' "${_cf##*/}"
+                    cmd_csv_read "${_cf##*/}"
+                else
+                    printf '\n=== RECENT CSV STATS #%d (%s) ===\n' "$_cidx" "${_cf##*/}"
+                    cmd_csv_read "${_cf##*/}" | sed '/^---BEGIN---$/q'
+                fi
+            done
+        } > "$out" 2>/dev/null || { printf 'RESULT=err\nCODE=write_failed\nERR=write_failed\n'; return 1; }
+        printf 'RESULT=ok\nPATH=%s\n' "$out"
     else
         printf 'RESULT=err\nCODE=invalid_arg\nERR=invalid_arg\n'
         return 1
@@ -1499,6 +1585,7 @@ case "$sub" in
     csv_read)        cmd_csv_read "$1" ;;
     csv_delete)      cmd_csv_delete "$1" ;;
     export)          cmd_export "$1" "$2" ;;
+    clear_diag_trace) rm -f "$LOGDIR/diag_trace.log" "$LOGDIR/diag_trace.log.tmp."* 2>/dev/null; printf 'RESULT=ok\n' ;;
     *)
         printf 'RESULT=err\nCODE=unknown_cmd\nERR=unknown_cmd\nDETAIL=%s\n' "$sub"
         exit 1

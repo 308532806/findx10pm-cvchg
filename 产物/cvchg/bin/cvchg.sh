@@ -1353,11 +1353,23 @@ check_protocol_safety() {
         proto_safety_logged=0
     fi
 }
+_CONF_SIG=""
+_CONF_CHK_TICK=0
 load_conf() {
+    local _force=${1:-0} _sig=""
+    if [ "$_force" != "1" ] && [ -n "$_CONF_SIG" ]; then
+        _CONF_CHK_TICK=$((_CONF_CHK_TICK + 1))
+        if [ $((_CONF_CHK_TICK % 8)) -ne 0 ]; then
+            return 0
+        fi
+        _sig=$(stat -c '%Y.%s' "$CONF" 2>/dev/null)
+        [ -n "$_sig" ] && [ "$_sig" = "$_CONF_SIG" ] && return 0
+    fi
     conf_parse_file "$CONF"
     check_protocol_safety
+    _CONF_SIG=$(stat -c '%Y.%s' "$CONF" 2>/dev/null)
 }
-load_conf
+load_conf 1
 ufcs_last=$UFCS_ENABLE
 vooc_last=$VOOC_ENABLE
 pps_last=$PPS_ENABLE
@@ -1421,10 +1433,8 @@ write_state_file
 
 while true; do
     _tick=$(( ${_tick:-0} + 1 ))
-    _tlog=0; { [ "$_tick" -le 5 ] || [ $(( _tick % 10 )) -eq 0 ]; } && _tlog=1
-    [ "$_tlog" = "1" ] && { read_val "$USB_ONLINE_FILE"; log "TICK $_tick phase=loop_enter online=${_rv:-NA}"; }
+    _tlog=0; { [ "$_tick" -le 3 ] || [ $(( _tick % 50 )) -eq 0 ]; } && _tlog=1
     load_conf
-    [ "$_tlog" = "1" ] && log "TICK $_tick phase=conf_loaded engaged=${engaged:-0} target=${target_current:-0}"
     if [ "$UFCS_ENABLE" != "$ufcs_last" ] || [ "$VOOC_ENABLE" != "$vooc_last" ] || [ "$PPS_ENABLE" != "$pps_last" ]; then
         ufcs_last=$UFCS_ENABLE
         vooc_last=$VOOC_ENABLE
@@ -1484,8 +1494,7 @@ while true; do
     update_cap
     update_ctl_curr
     compute_eff_thresholds
-    [ "$_tlog" = "1" ] && log "TICK $_tick phase=fetched type=${g_chgtype:-?} temp=${g_temp:-?} soc=${g_soc:-?} ibat=${g_ibat_ma:-?} ibus=${g_ibus_ma:-?} ctl=${g_ctl_curr_ma:-?} vbat=${g_vbat_mv:-?}" 
-    [ "$_tlog" = "1" ] && log "TICK $_tick phase=computed target=${target_current:-?} ceiling=${ceiling:-?} engaged=${engaged:-0}"
+    [ "$_tlog" = "1" ] && log "TICK $_tick eng=${engaged:-0} type=${g_chgtype:-?} soc=${g_soc:-?} vbat=${g_vbat_mv:-?} ibat=${g_ibat_ma:-?} temp=${g_temp:-?} tgt=${target_current:-?}/${ceiling:-?}"
     if [ "$write_fail" = "1" ]; then
         read_val "$USB_ONLINE_FILE"; _usb_on=$_rv
         if [ "$failsafe_latched" = "1" ] && [ "$_usb_on" = "1" ]; then
@@ -2188,12 +2197,19 @@ while true; do
     if [ "$_pid_write" = "1" ]; then
         write_current "$target_current" || continue
     fi
-    write_state_file
-    csv "$(date +%s.%N),$g_soc,$g_vbat_mv,$g_ibat_ma,$g_temp,$g_vbus_mv,$g_chgtype,$target_current,adj=$_pid_adjust err=$error int=$pid_integral"
-    if [ "$g_vbat_mv" -ge "$eff_stop" ]; then
-        sleep 0.2
+    # 稳态按 1Hz（对齐电量计刷新周期）节流状态落盘与 CSV 写入；主动调流时立即落盘
+    if [ "$_pid_write" = "1" ] || [ $(( now - ${_last_io_ms:-0} )) -ge 1000 ]; then
+        _last_io_ms=$now
+        write_state_file
+        csv "$(date +%s.%N),$g_soc,$g_vbat_mv,$g_ibat_ma,$g_temp,$g_vbus_mv,$g_chgtype,$target_current,adj=$_pid_adjust err=$error int=$pid_integral"
+    fi
+    # 动态节拍：逼近目标压或正在调流保持 0.3s 快响应，稳态恒压放宽至 0.6s 消除 70% 无效空转
+    if [ "$g_vbat_mv" -ge "$eff_setpoint" ] || [ "$_pid_write" = "1" ]; then
+        sleep 0.3
+    elif [ "$g_vbat_mv" -ge "$eff_stop" ]; then
+        sleep 0.6
     elif [ "$g_vbat_mv" -ge "$eff_warn" ]; then
-        sleep 0.5
+        sleep 0.8
     else
         sleep 1
     fi
